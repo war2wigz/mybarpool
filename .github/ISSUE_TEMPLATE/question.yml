@@ -1,0 +1,21 @@
+name: Integration or rule question
+description: How an instruction works, what an event carries, what a client may do, or a rule that reads two ways
+labels: [question]
+body:
+  - type: textarea
+    id: building
+    attributes:
+      label: What you are building
+      description: A client, a bot, a private pool on your own site, something else. One line is enough.
+  - type: textarea
+    id: question
+    attributes:
+      label: The question
+      description: Quote the sentence in README.md, docs/ARCHITECTURE.md or docs/PROGRAM.md it is about, if there is one. An ambiguous rule is a bug in the document.
+    validations:
+      required: true
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing
+      description: For a feature request, what you cannot do today and what would let you.

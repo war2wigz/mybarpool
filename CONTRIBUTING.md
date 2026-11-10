@@ -9,7 +9,7 @@ Thanks for looking. Here is what is and isn't open right now.
 - Rule questions. If something in `docs/ARCHITECTURE.md` is ambiguous, that is a bug in the doc.
 - Feature requests, especially from people building clients. Tell us what you are building and what is missing.
 
-Open a GitHub issue. There are no templates yet; a clear title and enough detail to reproduce or understand is all we need.
+Open a GitHub issue. There are two forms, one for a bug and one for an integration or rule question; a clear title and enough detail to reproduce or understand is all we need.
 
 ## Pull requests to the program: not in v1
 

@@ -1,0 +1,46 @@
+name: Bug
+description: Something in the docs, the SDK or the program is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If this could move, freeze or misdirect funds, or influence a draw or a settlement, stop and use
+        **Security → Report a vulnerability** instead (see SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Docs
+        - SDK (packages/shared)
+        - Program (programs/mybarpool)
+        - Build, tests or CI
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The commit of this repository you are on (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what you expected
+      description: For the program or the SDK, name the instruction or function and the PROGRAM.md section it should follow.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest steps or code that show it. Localnet only; never test against pools that hold other people's money.
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Versions
+      description: Node, `@solana/kit`, Solana CLI and Anchor versions, if they matter here.
