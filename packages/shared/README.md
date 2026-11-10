@@ -5,8 +5,8 @@ read pools and follow settlements on the MyBarPool program, with no dependency
 on the platform's servers: the package takes a Solana connection as a parameter
 and ships with no default RPC endpoint.
 
-Status: complete for the program as frozen for audit (2026-10-23): the pure core and the chain
-layer. No mainnet deployment yet; it is announced in the repository's `CHANGELOG.md` when it lands.
+Status: complete for the program as it stands (the audits of 2026-10-23 and 2026-10-24, and the
+draw grace of 2026-11-02): the pure core and the chain layer. No mainnet deployment yet; it is announced in the repository's `CHANGELOG.md` when it lands.
 
 - `boxes` — index 0–24 ↔ label 1–25, row and column. The only place the product adds or
   subtracts 1 on a box number.
@@ -34,8 +34,18 @@ built on `@solana/kit` 8 only (no `web3.js`, no `@solana-program/*`).
 
 ### Install
 
+The package is not on the npm registry yet, and its publication will be announced in the
+repository's `CHANGELOG.md`. Until then nothing under that name on the registry is ours, so build
+it from this repository and install the tarball:
+
 ```
-npm i @mybarpool/shared @solana/kit
+git clone https://github.com/war2wigz/mybarpool.git && cd mybarpool
+npm ci
+npm run build -w @mybarpool/shared
+npm pack -w @mybarpool/shared          # writes mybarpool-shared-<version>.tgz
+
+# in your project
+npm i /path/to/mybarpool-shared-<version>.tgz @solana/kit
 ```
 
 The package is ESM with `exports`; set `"moduleResolution": "NodeNext"` (or `"bundler"`) in
