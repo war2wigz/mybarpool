@@ -27,6 +27,7 @@ import {
   airdropFactory,
   createKeyPairSignerFromBytes,
   generateKeyPairSigner,
+  AccountRole,
   getAddressEncoder,
   getBase64Encoder,
   getProgramDerivedAddress,
@@ -363,6 +364,37 @@ describe("pool instructions (Surfpool, mainnet fork)", () => {
     expect(
       await sendExpectingError(creator, await ix({ nonce: n, price: PRICE, integratorBps: 100 })),
     ).toBe(errorCode("IntegratorMismatch"));
+    // 2026-11-10 audit: a pool with an integrator passes the integrator's wallet as a
+    // writable account (after the system program), so one `settle` could never be built for
+    // is refused here: absent, another wallet, this program, any program.
+    const SLOT = 12;
+    const withIntegrator = await ix({ nonce: n, price: PRICE, integrator, integratorBps: 100 });
+    expect(withIntegrator.accounts![SLOT]).toEqual({
+      address: integrator,
+      role: AccountRole.WRITABLE,
+    });
+    const slotSetTo = (address: Address, role: AccountRole) => ({
+      ...withIntegrator,
+      accounts: withIntegrator.accounts!.map((a, i) => (i === SLOT ? { address, role } : a)),
+    });
+    for (const refused of [
+      slotSetTo(PROGRAM_ID, AccountRole.READONLY),
+      slotSetTo(buyerA.address, AccountRole.WRITABLE),
+      await ix({ nonce: n, price: PRICE, integrator: PROGRAM_ID, integratorBps: 100 }),
+      await ix({ nonce: n, price: PRICE, integrator: TOKEN_PROGRAM, integratorBps: 100 }),
+    ]) {
+      expect(await sendExpectingError(creator, refused)).toBe(errorCode("IntegratorMismatch"));
+    }
+    expect(errorCode("IntegratorMismatch")).toBe(6020);
+    // A sysvar is a key the runtime never write-locks: it reaches the program read-only
+    // whatever the transaction asked, and Anchor's `mut` refuses it (ConstraintMut, 2000).
+    const rentSysvar = "SysvarRent111111111111111111111111111111111" as Address;
+    expect(
+      await sendExpectingError(
+        creator,
+        await ix({ nonce: n, price: PRICE, integrator: rentSysvar, integratorBps: 100 }),
+      ),
+    ).toBe(2000);
     expect(await sendExpectingError(creator, await ix({ nonce: n, price: PRICE, token: 1 }))).toBe(
       errorCode("TokenDisabled"),
     );

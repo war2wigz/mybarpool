@@ -120,6 +120,8 @@ describe("settlement (Surfpool, the platform's Entropy deployment)", () => {
   let P3: PoolRefs; // SOL FinalOnly
   let P4: PoolRefs; // SOL Standard with an integrator
   let P5: PoolRefs; // ORE Standard
+  let P6: PoolRefs; // SOL Standard, a 1 bps integrator whose wallet holds nothing
+  let emptyIntegrator: Address;
 
   /** PROGRAM §6.3 from the pool's stored axes and owners; the test never hard-codes a winner. */
   async function expectedWinner(pool: Address, quarter: number): Promise<Address> {
@@ -286,6 +288,12 @@ describe("settlement (Surfpool, the platform's Entropy deployment)", () => {
       integratorBps: 100,
     });
     P5 = await drawnPool({ creatorAddonBps: 200 }, ORE);
+    emptyIntegrator = (await generateKeyPairSigner()).address;
+    P6 = await drawnPool({
+      creatorAddonBps: 200,
+      integrator: emptyIntegrator,
+      integratorBps: 1,
+    });
     for (const who of [creator, buyerA, buyerB]) {
       expect(await tokenAmount(await ata(who.address, ORE_MINT))).toBe(0n);
     }
@@ -402,6 +410,31 @@ describe("settlement (Surfpool, the platform's Entropy deployment)", () => {
     expect(await settleExpectingError(P4, 2)).toBe(errorCode("FeeAccountMismatch")); // 6045
   });
 
+  it("4a. P6: an integrator fee an empty integrator wallet could not hold goes to the fee wallet", async () => {
+    // 2026-11-10 audit. 1 bps of the 1.25 SOL pot is 125,000 lamports, under the rent-exempt
+    // minimum of an account with no data: the runtime refuses that credit and, before the
+    // fix, the prize and every later quarter with it for as long as the wallet stayed empty.
+    expect(await fetchLamports(emptyIntegrator)).toBe(0n);
+    const winner = await expectedWinner(P6.pool, 1);
+    const f0 = await fetchLamports(feeWallet);
+    const w0 = await fetchLamports(winner);
+    const sig = await settle(P6, 1, { integrator: emptyIntegrator });
+    const ev = decodeEvent("QuarterSettled", (await emittedEvents(sig))[0]!, quarterSettledDecoder);
+    expect(ev.feesPaidNow).toBe(true);
+    expect(ev.amount).toBe(219_975_000n);
+    expect([ev.platformFee, ev.creatorFee, ev.integratorFee]).toEqual([
+      62_500_000n + 125_000n,
+      87_500_000n,
+      0n,
+    ]);
+    expect((await fetchLamports(feeWallet)) - f0).toBe(62_625_000n);
+    expect(await fetchLamports(emptyIntegrator)).toBe(0n);
+    if (winner !== creator.address) expect((await fetchLamports(winner)) - w0).toBe(219_975_000n);
+    // The pool's stored fees are what create_pool fixed.
+    const pool = await fetchPool(P6.pool);
+    expect([pool.feesPaid, pool.integratorFee]).toEqual([true, 125_000n]);
+  });
+
   it("5. ORE P5, the closed ATA: the Q1 winner's ATA is recreated and paid; the fee ATAs created", async () => {
     const winner = await expectedWinner(P5.pool, 1);
     const winnerSigner = [creator, buyerA, buyerB].find((k) => k.address === winner)!;
@@ -442,6 +475,7 @@ describe("settlement (Surfpool, the platform's Entropy deployment)", () => {
       [P3, {}],
       [P4, { integrator: integrator.address }],
       [P5, { spl: ORE }],
+      [P6, { integrator: emptyIntegrator }],
     ];
     // Q2 was posted in item 1.
     for (const [refs, o] of pools) {

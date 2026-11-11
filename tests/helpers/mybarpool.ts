@@ -1193,6 +1193,14 @@ export async function createPoolInstruction(
     optional(token.tokenProgram),
     { address: SLOT_HASHES_SYSVAR, role: AccountRole.READONLY },
     { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
+    // PROGRAM §4.3: the integrator's wallet, writable, exactly when the pool has one. This
+    // program's id is an absent slot whatever the params say, and Kit refuses it writable.
+    optional(
+      params.integrator === DEFAULT_ADDRESS || params.integrator === PROGRAM_ID
+        ? undefined
+        : params.integrator,
+      true,
+    ),
     ...(await eventCpiAccounts()),
   ];
   return {
