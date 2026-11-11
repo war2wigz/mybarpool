@@ -15,8 +15,11 @@ use crate::state::TokenRule;
 ///
 /// A default mint needs no account (it is ignored if passed). A non-default mint requires the
 /// account: its key, owner (the token program) and decimals must match the rule, and under
-/// Token-2022 it must carry neither `TransferFeeConfig` nor `TransferHook` (PROGRAM §5.4).
-/// Other extensions are allowed. `InterfaceAccount<Mint>` already guarantees the owner is one
+/// Token-2022 it must carry none of the extensions PROGRAM §5.4 refuses: the ones through
+/// which a transfer can fail, cost or be redirected at the mint's say, and
+/// `ConfidentialTransferMint`, under which a recipient can configure their own token account
+/// to refuse the plain transfers every payout is (2026-11-10 audit). Other extensions are
+/// allowed. `InterfaceAccount<Mint>` already guarantees the owner is one
 /// of the two token programs.
 ///
 /// `missing_mut_constraint` (OtterSec anchor-lints) is snippet-based and reads every borrow of
@@ -52,6 +55,7 @@ pub fn check_mint(rule: &TokenRule, mint: Option<&InterfaceAccount<Mint>>) -> Re
                     | ExtensionType::NonTransferable
                     | ExtensionType::DefaultAccountState
                     | ExtensionType::Pausable
+                    | ExtensionType::ConfidentialTransferMint
             )
         });
         require!(!unsupported, MybarpoolError::UnsupportedMintExtension);

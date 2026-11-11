@@ -18,8 +18,8 @@ use solana_pubkey::Pubkey;
 // fixtures and the program agree on one version of each (Step 2 audit M1).
 use anchor_spl::token::spl_token::state::Mint as MintLegacy;
 use anchor_spl::token_2022::spl_token_2022::extension::{
-    default_account_state::DefaultAccountState, metadata_pointer::MetadataPointer,
-    non_transferable::NonTransferable, pausable::PausableConfig,
+    confidential_transfer::ConfidentialTransferMint, default_account_state::DefaultAccountState,
+    metadata_pointer::MetadataPointer, non_transferable::NonTransferable, pausable::PausableConfig,
     permanent_delegate::PermanentDelegate, transfer_fee::TransferFeeConfig,
     transfer_hook::TransferHook, BaseStateWithExtensionsMut, ExtensionType, StateWithExtensionsMut,
 };
@@ -357,6 +357,11 @@ pub fn token_2022_mint_account(decimals: u8, extensions: &[ExtensionType]) -> Ac
                 }
                 ExtensionType::Pausable => {
                     state.init_extension::<PausableConfig>(true).expect("init");
+                }
+                ExtensionType::ConfidentialTransferMint => {
+                    state
+                        .init_extension::<ConfidentialTransferMint>(true)
+                        .expect("init");
                 }
                 other => panic!("fixture does not support {other:?}"),
             }

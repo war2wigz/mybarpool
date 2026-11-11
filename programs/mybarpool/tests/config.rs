@@ -518,14 +518,16 @@ fn token_rule_mint_mismatches_are_invalid_config() {
     );
 }
 
-/// The six extensions that can fail, redirect or freeze a transfer (PROGRAM §5.4).
-const REFUSED: [ExtensionType; 6] = [
+/// The seven extensions that can fail, redirect or freeze a transfer (PROGRAM §5.4); the
+/// seventh lets a recipient refuse plain transfers into their own account (2026-11-10 audit).
+const REFUSED: [ExtensionType; 7] = [
     ExtensionType::TransferFeeConfig,
     ExtensionType::TransferHook,
     ExtensionType::PermanentDelegate,
     ExtensionType::NonTransferable,
     ExtensionType::DefaultAccountState,
     ExtensionType::Pausable,
+    ExtensionType::ConfidentialTransferMint,
 ];
 
 /// A Token-2022 rule in the ORE slot pointing at `mint` (the `initialize` path carries
@@ -572,8 +574,8 @@ fn expect_mint(
 #[test]
 fn token_2022_extensions_that_break_transfers_are_unsupported_the_rest_are_fine() {
     // PROGRAM §5.4: transfer fees, transfer hooks, a permanent delegate, non-transferable,
-    // a default account state and pausable are refused — each alone, at `initialize` and at
-    // `update_config`. A metadata pointer and a bare mint are fine.
+    // a default account state, pausable and confidential transfers are refused — each alone,
+    // at `initialize` and at `update_config`. A metadata pointer and a bare mint are fine.
     let f = Fixture::new();
     let m = mollusk();
     for ext in REFUSED {
