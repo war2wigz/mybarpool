@@ -91,7 +91,9 @@ Each takes the client and returns `{ instruction, …derivedAddresses }` plus
 
 `createPoolInstruction` fails a paused platform, a disabled token, an off-ladder price and a
 game that is not open for sales with the program's own error name before anything is
-simulated; `buyInstruction` builds the allowlist proof (and throws `NotAllowlisted` before any
+simulated, and passes a pool's integrator as the writable account `create_pool` requires
+(the caller names the integrator once; on the generated builder the account is `integrator`
+and the argument `integratorArg`); `buyInstruction` builds the allowlist proof (and throws `NotAllowlisted` before any
 RPC call for a wallet not on the list), passes the gate key as a co-signer on a `Link` pool, and
 throws `TokenAccountMissing` for an SPL pool whose buyer has no token account yet. Every
 account list is the generated builder's, so a helper can never disagree with the IDL. Keeper

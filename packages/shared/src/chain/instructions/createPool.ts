@@ -43,6 +43,11 @@ export interface CreatePoolInput {
   preset: PayoutPreset;
   access: PoolAccess;
   creatorAddonBps?: number;
+  /**
+   * The client taking `integratorBps` of the pot, with `integratorBps > 0`. The helper also
+   * passes it as the writable account `create_pool` requires of a pool with an integrator
+   * (PROGRAM §4.3), so a caller names it once.
+   */
   integrator?: Address;
   integratorBps?: number;
   /** Boxes the creator buys in the same instruction. */
@@ -78,7 +83,8 @@ function randomNonce(): bigint {
  * `create_pool` (PROGRAM §4.3). Reads `config` and `game` once, so a paused platform, a
  * disabled token, an off-ladder price or a game that is not `Scheduled` fail with the program's
  * error name before simulation; derives `pool`, `vault`, `counter`, the creator's
- * `walletOverride` and, for an SPL pool with `initialBoxes > 0`, the creator's ATA.
+ * `walletOverride` and, for an SPL pool with `initialBoxes > 0`, the creator's ATA; passes the
+ * integrator's account when the pool has one.
  */
 export async function createPoolInstruction(
   client: MyBarPoolClient,
@@ -126,6 +132,10 @@ export async function createPoolInstruction(
         ? AccessType.Link
         : AccessType.Allowlist;
 
+  const integrator = input.integrator ?? DEFAULT_ADDRESS;
+  // This program's id in an optional slot reads as "no account" (PROGRAM §4.3).
+  if (integrator === client.programAddress) throw programError("IntegratorMismatch");
+
   const instruction = await getCreatePoolInstructionAsync(
     {
       creator: input.creator,
@@ -136,6 +146,7 @@ export async function createPoolInstruction(
       walletOverride,
       ...(spl ? { mint: spl.mint, tokenProgram: spl.tokenProgram } : {}),
       ...(creatorTokenAccount ? { creatorTokenAccount } : {}),
+      ...(integrator !== DEFAULT_ADDRESS ? { integrator } : {}),
       nonce,
       token: input.token,
       price: input.price,
@@ -144,7 +155,7 @@ export async function createPoolInstruction(
       gateKey: input.access.type === "link" ? input.access.gateKey : DEFAULT_ADDRESS,
       allowlistRoot: root,
       creatorAddonBps: input.creatorAddonBps ?? 0,
-      integrator: input.integrator ?? DEFAULT_ADDRESS,
+      integratorArg: integrator,
       integratorBps: input.integratorBps ?? 0,
       initialBoxes: input.initialBoxes,
     },

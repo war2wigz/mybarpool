@@ -67,11 +67,14 @@ export type QuarterSettledEvent = {
   amount: bigint;
   /** True on the call that moved the fees (the first non-zero prize). */
   feesPaidNow: boolean;
-  /** `platform_fee` moved in this call, else 0. */
+  /**
+   * What `fee_wallet` was paid in this call, else 0: `platform_fee`, plus `integrator_fee`
+   * when the integrator's account could not receive it.
+   */
   platformFee: bigint;
   /** `creator_fee` moved in this call, else 0. */
   creatorFee: bigint;
-  /** `integrator_fee` moved in this call, else 0. */
+  /** `integrator_fee` paid to the integrator in this call, else 0. */
   integratorFee: bigint;
 };
 
@@ -97,11 +100,14 @@ export type QuarterSettledEventArgs = {
   amount: number | bigint;
   /** True on the call that moved the fees (the first non-zero prize). */
   feesPaidNow: boolean;
-  /** `platform_fee` moved in this call, else 0. */
+  /**
+   * What `fee_wallet` was paid in this call, else 0: `platform_fee`, plus `integrator_fee`
+   * when the integrator's account could not receive it.
+   */
   platformFee: number | bigint;
   /** `creator_fee` moved in this call, else 0. */
   creatorFee: number | bigint;
-  /** `integrator_fee` moved in this call, else 0. */
+  /** `integrator_fee` paid to the integrator in this call, else 0. */
   integratorFee: number | bigint;
 };
 

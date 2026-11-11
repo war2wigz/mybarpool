@@ -91,6 +91,7 @@ export type CreatePoolInstruction<
   TAccountSlotHashes extends string | AccountMeta<string> =
     "SysvarS1otHashes111111111111111111111111111",
   TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111",
+  TAccountIntegrator extends string | AccountMeta<string> = string,
   TAccountEventAuthority extends string | AccountMeta<string> = string,
   TAccountProgram extends string | AccountMeta<string> =
     "5SrgR4uZH2xqvNvJVgLddFuLMLaiYbbsXtmtS4rvLfD6",
@@ -121,6 +122,7 @@ export type CreatePoolInstruction<
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
+      TAccountIntegrator extends string ? WritableAccount<TAccountIntegrator> : TAccountIntegrator,
       TAccountEventAuthority extends string
         ? ReadonlyAccount<TAccountEventAuthority>
         : TAccountEventAuthority,
@@ -237,6 +239,7 @@ export type CreatePoolAsyncInput<
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountSlotHashes extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountIntegrator extends InstructionAccountInput = InstructionAccountInput,
   TAccountEventAuthority extends InstructionAccountInput = InstructionAccountInput,
   TAccountProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
@@ -272,6 +275,13 @@ export type CreatePoolAsyncInput<
   /** The SlotHashes sysvar by address; read only when `initial_boxes > 0`. */
   slotHashes?: TAccountSlotHashes;
   systemProgram?: TAccountSystemProgram;
+  /**
+   * The integrator wallet; required exactly when `integrator_bps > 0`. Taken writable because
+   * `settle` takes it writable: this program's id reads as an absent optional account and a
+   * key the runtime will not write-lock fails `mut`, so an integrator no settlement could be
+   * built for is refused here, not at the first prize (2026-11-10 audit).
+   */
+  integrator?: TAccountIntegrator;
   eventAuthority?: TAccountEventAuthority;
   program?: TAccountProgram;
   nonce: CreatePoolInstructionDataArgs["nonce"];
@@ -282,7 +292,7 @@ export type CreatePoolAsyncInput<
   gateKey: CreatePoolInstructionDataArgs["gateKey"];
   allowlistRoot: CreatePoolInstructionDataArgs["allowlistRoot"];
   creatorAddonBps: CreatePoolInstructionDataArgs["creatorAddonBps"];
-  integrator: CreatePoolInstructionDataArgs["integrator"];
+  integratorArg: CreatePoolInstructionDataArgs["integrator"];
   integratorBps: CreatePoolInstructionDataArgs["integratorBps"];
   initialBoxes: CreatePoolInstructionDataArgs["initialBoxes"];
 };
@@ -300,6 +310,7 @@ export async function getCreatePoolInstructionAsync<
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSlotHashes extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
+  TAccountIntegrator extends InstructionAccountInput,
   TAccountEventAuthority extends InstructionAccountInput,
   TAccountProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof MYBARPOOL_PROGRAM_ADDRESS,
@@ -317,6 +328,7 @@ export async function getCreatePoolInstructionAsync<
     TAccountTokenProgram,
     TAccountSlotHashes,
     TAccountSystemProgram,
+    TAccountIntegrator,
     TAccountEventAuthority,
     TAccountProgram
   >,
@@ -358,6 +370,10 @@ export async function getCreatePoolInstructionAsync<
       InstructionAccountInputAddress<TAccountSystemProgram>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountIntegrator,
+      InstructionAccountInputAddress<TAccountIntegrator>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountEventAuthority,
       InstructionAccountInputAddress<TAccountEventAuthority>
     >,
@@ -388,6 +404,7 @@ export async function getCreatePoolInstructionAsync<
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
     slotHashes: { value: input.slotHashes ?? null, isSigner: false, isWritable: false },
     systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
+    integrator: { value: input.integrator ?? null, isSigner: false, isWritable: true },
     eventAuthority: { value: input.eventAuthority ?? null, isSigner: false, isWritable: false },
     program: { value: input.program ?? null, isSigner: false, isWritable: false },
   };
@@ -397,7 +414,7 @@ export async function getCreatePoolInstructionAsync<
   >;
 
   // Original args.
-  const args = { ...input };
+  const args = { ...input, integrator: input.integratorArg };
 
   // Resolve default values.
   if (!accounts.config.value) {
@@ -454,6 +471,7 @@ export async function getCreatePoolInstructionAsync<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("slotHashes", accounts.slotHashes),
       getAccountMeta("systemProgram", accounts.systemProgram),
+      getAccountMeta("integrator", accounts.integrator),
       getAccountMeta("eventAuthority", accounts.eventAuthority),
       getAccountMeta("program", accounts.program),
     ],
@@ -495,6 +513,10 @@ export async function getCreatePoolInstructionAsync<
       InstructionAccountInputAddress<TAccountSystemProgram>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountIntegrator,
+      InstructionAccountInputAddress<TAccountIntegrator>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountEventAuthority,
       InstructionAccountInputAddress<TAccountEventAuthority>
     >,
@@ -515,6 +537,7 @@ export type CreatePoolInput<
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountSlotHashes extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountIntegrator extends InstructionAccountInput = InstructionAccountInput,
   TAccountEventAuthority extends InstructionAccountInput = InstructionAccountInput,
   TAccountProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
@@ -550,6 +573,13 @@ export type CreatePoolInput<
   /** The SlotHashes sysvar by address; read only when `initial_boxes > 0`. */
   slotHashes?: TAccountSlotHashes;
   systemProgram?: TAccountSystemProgram;
+  /**
+   * The integrator wallet; required exactly when `integrator_bps > 0`. Taken writable because
+   * `settle` takes it writable: this program's id reads as an absent optional account and a
+   * key the runtime will not write-lock fails `mut`, so an integrator no settlement could be
+   * built for is refused here, not at the first prize (2026-11-10 audit).
+   */
+  integrator?: TAccountIntegrator;
   eventAuthority: TAccountEventAuthority;
   program?: TAccountProgram;
   nonce: CreatePoolInstructionDataArgs["nonce"];
@@ -560,7 +590,7 @@ export type CreatePoolInput<
   gateKey: CreatePoolInstructionDataArgs["gateKey"];
   allowlistRoot: CreatePoolInstructionDataArgs["allowlistRoot"];
   creatorAddonBps: CreatePoolInstructionDataArgs["creatorAddonBps"];
-  integrator: CreatePoolInstructionDataArgs["integrator"];
+  integratorArg: CreatePoolInstructionDataArgs["integrator"];
   integratorBps: CreatePoolInstructionDataArgs["integratorBps"];
   initialBoxes: CreatePoolInstructionDataArgs["initialBoxes"];
 };
@@ -578,6 +608,7 @@ export function getCreatePoolInstruction<
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSlotHashes extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
+  TAccountIntegrator extends InstructionAccountInput,
   TAccountEventAuthority extends InstructionAccountInput,
   TAccountProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof MYBARPOOL_PROGRAM_ADDRESS,
@@ -595,6 +626,7 @@ export function getCreatePoolInstruction<
     TAccountTokenProgram,
     TAccountSlotHashes,
     TAccountSystemProgram,
+    TAccountIntegrator,
     TAccountEventAuthority,
     TAccountProgram
   >,
@@ -629,6 +661,10 @@ export function getCreatePoolInstruction<
     InstructionAccountInputAddress<TAccountSystemProgram>
   >,
   ResolvedInstructionAccountMeta<
+    TAccountIntegrator,
+    InstructionAccountInputAddress<TAccountIntegrator>
+  >,
+  ResolvedInstructionAccountMeta<
     TAccountEventAuthority,
     InstructionAccountInputAddress<TAccountEventAuthority>
   >,
@@ -658,6 +694,7 @@ export function getCreatePoolInstruction<
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
     slotHashes: { value: input.slotHashes ?? null, isSigner: false, isWritable: false },
     systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
+    integrator: { value: input.integrator ?? null, isSigner: false, isWritable: true },
     eventAuthority: { value: input.eventAuthority ?? null, isSigner: false, isWritable: false },
     program: { value: input.program ?? null, isSigner: false, isWritable: false },
   };
@@ -667,7 +704,7 @@ export function getCreatePoolInstruction<
   >;
 
   // Original args.
-  const args = { ...input };
+  const args = { ...input, integrator: input.integratorArg };
 
   // Resolve default values.
   if (!accounts.slotHashes.value) {
@@ -697,6 +734,7 @@ export function getCreatePoolInstruction<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("slotHashes", accounts.slotHashes),
       getAccountMeta("systemProgram", accounts.systemProgram),
+      getAccountMeta("integrator", accounts.integrator),
       getAccountMeta("eventAuthority", accounts.eventAuthority),
       getAccountMeta("program", accounts.program),
     ],
@@ -736,6 +774,10 @@ export function getCreatePoolInstruction<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountIntegrator,
+      InstructionAccountInputAddress<TAccountIntegrator>
     >,
     ResolvedInstructionAccountMeta<
       TAccountEventAuthority,
@@ -783,8 +825,15 @@ export type ParsedCreatePoolInstruction<
     /** The SlotHashes sysvar by address; read only when `initial_boxes > 0`. */
     slotHashes: TAccountMetas[10];
     systemProgram: TAccountMetas[11];
-    eventAuthority: TAccountMetas[12];
-    program: TAccountMetas[13];
+    /**
+     * The integrator wallet; required exactly when `integrator_bps > 0`. Taken writable because
+     * `settle` takes it writable: this program's id reads as an absent optional account and a
+     * key the runtime will not write-lock fails `mut`, so an integrator no settlement could be
+     * built for is refused here, not at the first prize (2026-11-10 audit).
+     */
+    integrator?: TAccountMetas[12] | undefined;
+    eventAuthority: TAccountMetas[13];
+    program: TAccountMetas[14];
   };
   data: CreatePoolInstructionData;
 };
@@ -797,10 +846,10 @@ export function parseCreatePoolInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedCreatePoolInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 14) {
+  if (instruction.accounts.length < 15) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 14,
+      expectedAccountMetas: 15,
     });
   }
   let accountIndex = 0;
@@ -828,6 +877,7 @@ export function parseCreatePoolInstruction<
       tokenProgram: getNextOptionalAccount(),
       slotHashes: getNextAccount(),
       systemProgram: getNextAccount(),
+      integrator: getNextOptionalAccount(),
       eventAuthority: getNextAccount(),
       program: getNextAccount(),
     },

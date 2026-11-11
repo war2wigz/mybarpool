@@ -210,7 +210,7 @@ describe("createPoolInstruction", () => {
         gateKey: DEFAULT_ADDRESS,
         allowlistRoot: new Uint8Array(32),
         creatorAddonBps: 0,
-        integrator: DEFAULT_ADDRESS,
+        integratorArg: DEFAULT_ADDRESS,
         integratorBps: 0,
         initialBoxes: 2,
       },
@@ -218,10 +218,16 @@ describe("createPoolInstruction", () => {
     );
     expect(metas(r.instruction)).toEqual(metas(expected));
     expect(u8(r.instruction.data!)).toEqual(u8(expected.data!));
-    // The three optional token slots are the program id (Anchor's "absent").
+    // The three optional token slots are the program id (Anchor's "absent"), and so is the
+    // integrator slot of a pool without one (after the system program, PROGRAM §4.3).
     expect(r.instruction.accounts![7]!.address).toBe(client.programAddress);
     expect(r.instruction.accounts![8]!.address).toBe(client.programAddress);
     expect(r.instruction.accounts![9]!.address).toBe(client.programAddress);
+    expect(r.instruction.accounts).toHaveLength(15);
+    expect(r.instruction.accounts![12]).toEqual({
+      address: client.programAddress,
+      role: AccountRole.READONLY,
+    });
     expect(calls.map((c) => c.method)).toEqual([
       "getAccountInfo",
       "getAccountInfo",
@@ -252,6 +258,64 @@ describe("createPoolInstruction", () => {
     expect(r.instruction.accounts![7]!.address).toBe(ORE_MINT);
     expect(r.instruction.accounts![8]).toMatchObject({ address: ata, role: AccountRole.WRITABLE });
     expect(r.instruction.accounts![9]!.address).toBe(TOKEN_PROGRAM);
+    // The integrator named once is both the argument and the writable account.
+    expect(r.instruction.accounts![12]).toEqual({ address: BUYER, role: AccountRole.WRITABLE });
+  });
+
+  it("an integrator is passed as the writable account create_pool requires, and only then", async () => {
+    // PROGRAM §4.3 (2026-11-10 audit): the caller names the integrator once; the helper adds
+    // the account, so the list equals the generated builder's given both.
+    const { client } = chain(base());
+    const input = {
+      creator,
+      game: GAME,
+      nonce: 9n,
+      token: 0,
+      price: 100_000_000n,
+      preset: PayoutPreset.Standard,
+      access: { type: "public" as const },
+      initialBoxes: 0,
+    };
+    const r = await createPoolInstruction(client, {
+      ...input,
+      integrator: BUYER,
+      integratorBps: 50,
+    });
+    const expected = await getCreatePoolInstructionAsync(
+      {
+        creator,
+        game: GAME,
+        pool: r.pool,
+        integrator: BUYER,
+        nonce: 9n,
+        token: 0,
+        price: 100_000_000n,
+        preset: PayoutPreset.Standard,
+        accessType: AccessType.Public,
+        gateKey: DEFAULT_ADDRESS,
+        allowlistRoot: new Uint8Array(32),
+        creatorAddonBps: 0,
+        integratorArg: BUYER,
+        integratorBps: 50,
+        initialBoxes: 0,
+      },
+      { programAddress: client.programAddress },
+    );
+    expect(metas(r.instruction)).toEqual(metas(expected));
+    expect(u8(r.instruction.data!)).toEqual(u8(expected.data!));
+    expect(r.instruction.accounts![11]!.address).toBe("11111111111111111111111111111111");
+    expect(r.instruction.accounts![12]).toEqual({ address: BUYER, role: AccountRole.WRITABLE });
+    // The slot is where the program reads it: after the system program, before the event pair.
+    expect(r.instruction.accounts![14]!.address).toBe(client.programAddress);
+
+    // Without an integrator, or with the default address spelled out, the slot stays absent.
+    for (const over of [{}, { integrator: DEFAULT_ADDRESS, integratorBps: 0 }]) {
+      const none = await createPoolInstruction(client, { ...input, ...over });
+      expect(none.instruction.accounts![12]).toEqual({
+        address: client.programAddress,
+        role: AccountRole.READONLY,
+      });
+    }
   });
 
   it("ORE with no initial boxes: the creator's ATA slot stays absent", async () => {
@@ -296,6 +360,11 @@ describe("createPoolInstruction", () => {
     expect(isSdkError(off, "ProgramError")).toBe(true);
     expect(name(off)).toBe("PriceOffLadder");
     expect((off as SdkError).details.programErrorCode).toBe(6013);
+    // This program's id cannot be an integrator: in the account slot it reads as absent.
+    const self = chain(base()).client.programAddress;
+    expect(name(await attempt(base(), { integrator: self, integratorBps: 50 }))).toBe(
+      "IntegratorMismatch",
+    );
     expect(isSdkError(await attempt({ [GAME]: encodeGame() }), "NotFound")).toBe(true);
     expect(isSdkError(await attempt({ [configAddress]: encodeConfig() }), "NotFound")).toBe(true);
   });
