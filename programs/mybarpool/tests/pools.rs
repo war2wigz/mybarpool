@@ -499,6 +499,167 @@ fn integrator_and_integrator_bps_must_agree() {
     );
 }
 
+/// The integrator slot in `create_pool`'s account list: after `system_program`, before the
+/// event-CPI pair.
+fn integrator_slot(ix: &solana_instruction::Instruction) -> usize {
+    ix.accounts.len() - 3
+}
+
+#[test]
+fn the_integrator_account_is_passed_exactly_when_the_pool_has_an_integrator() {
+    // PROGRAM §4.3 (2026-11-10 audit): the account is required when `integrator_bps > 0`,
+    // must be the wallet the params name, and is refused on a pool without an integrator.
+    let f = Fixture::new();
+    let m = mollusk_for_pools(T0, SLOT_HASH);
+    let accounts = pool_base(&f, &m, &f.expected_config());
+    let with_integrator = CreatePoolParams {
+        integrator: to_a(&f.integrator),
+        integrator_bps: 100,
+        ..sol_params(0)
+    };
+    let expect = |ix: &solana_instruction::Instruction| {
+        m.process_and_validate_instruction(
+            ix,
+            &accounts,
+            &[Check::err(custom(err(E::IntegratorMismatch)))],
+        );
+    };
+
+    // Absent: the slot holds the program id, Anchor's convention for an absent account.
+    let mut ix = create_pool_ix(
+        &f.creator,
+        &standard_game(),
+        with_integrator,
+        TokenPath::default(),
+    );
+    let slot = integrator_slot(&ix);
+    assert_eq!(ix.accounts[slot].pubkey, f.integrator);
+    assert!(ix.accounts[slot].is_writable);
+    ix.accounts[slot] = solana_instruction::AccountMeta::new_readonly(program_id(), false);
+    expect(&ix);
+
+    // Another wallet than the one the params name.
+    let mut ix = create_pool_ix(
+        &f.creator,
+        &standard_game(),
+        with_integrator,
+        TokenPath::default(),
+    );
+    ix.accounts[slot].pubkey = f.stranger;
+    expect(&ix);
+
+    // An account on a pool without an integrator.
+    let mut ix = create_pool_ix(
+        &f.creator,
+        &standard_game(),
+        sol_params(0),
+        TokenPath::default(),
+    );
+    assert_eq!(ix.accounts[slot].pubkey, program_id(), "absent by default");
+    ix.accounts[slot] = solana_instruction::AccountMeta::new(f.integrator, false);
+    expect(&ix);
+}
+
+#[test]
+fn this_program_as_the_integrator_is_refused() {
+    // 2026-11-10 audit: `settle` takes the integrator as an optional account, which reads
+    // this program's id as absent, so such a pool could never have paid a prize. The same
+    // reading refuses it here: the slot holds the program id, so the account is absent.
+    let f = Fixture::new();
+    let m = mollusk_for_pools(T0, SLOT_HASH);
+    expect_create(
+        &f,
+        &m,
+        &f.expected_config(),
+        CreatePoolParams {
+            integrator: mybarpool::ID,
+            integrator_bps: 100,
+            ..sol_params(0)
+        },
+        Err(err(E::IntegratorMismatch)),
+    );
+}
+
+#[test]
+fn an_integrator_the_runtime_will_not_write_lock_is_refused() {
+    // 2026-11-10 audit: a sysvar or a built-in program requested writable is locked
+    // read-only by the runtime, so `settle`'s `mut` on the integrator could never hold. The
+    // account is `mut` here for that reason. Mollusk compiles its message with an empty
+    // reserved-key set, so the test demotes the meta itself, as the runtime would.
+    let f = Fixture::new();
+    let m = mollusk_for_pools(T0, SLOT_HASH);
+    let (rent, rent_account) = m.sysvars.keyed_account_for_rent_sysvar();
+    let mut ix = create_pool_ix(
+        &f.creator,
+        &standard_game(),
+        CreatePoolParams {
+            integrator: to_a(&rent),
+            integrator_bps: 100,
+            ..sol_params(0)
+        },
+        TokenPath::default(),
+    );
+    let slot = integrator_slot(&ix);
+    ix.accounts[slot].is_writable = false;
+    let mut accounts = pool_base(&f, &m, &f.expected_config());
+    accounts.push((rent, rent_account));
+    let result = m.process_instruction(&ix, &accounts);
+    assert_eq!(
+        custom_error(&result),
+        Some(anchor(ErrorCode::ConstraintMut))
+    );
+}
+
+#[test]
+fn a_program_as_the_integrator_is_refused() {
+    // PROGRAM §4.3 (2026-11-10 audit): the integrator is a wallet, never an executable account.
+    let f = Fixture::new();
+    let m = mollusk_for_pools(T0, SLOT_HASH);
+    for program in [token_program_id(), token_2022_program_id()] {
+        expect_create(
+            &f,
+            &m,
+            &f.expected_config(),
+            CreatePoolParams {
+                integrator: to_a(&program),
+                integrator_bps: 100,
+                ..sol_params(0)
+            },
+            Err(err(E::IntegratorMismatch)),
+        );
+    }
+}
+
+#[test]
+fn an_integrator_on_an_spl_pool_is_passed_the_same_way() {
+    // PROGRAM §4.3: the account is the wallet, whatever the token; its token account is
+    // `settle`'s business.
+    let f = Fixture::new();
+    let m = mollusk_for_pools(T0, SLOT_HASH);
+    let params = CreatePoolParams {
+        integrator: to_a(&f.integrator),
+        integrator_bps: 100,
+        ..ore_params(0)
+    };
+    let path = ore_path(&f, None);
+    let accounts = pool_base(&f, &m, &f.expected_config());
+    let ix = create_pool_ix(&f.creator, &standard_game(), params, path);
+    let result = m.process_and_validate_instruction(&ix, &accounts, &[Check::success()]);
+    let pool = decode_pool(account_of(
+        &result,
+        &pool_pda(&standard_game(), &f.creator, NONCE).0,
+    ));
+    assert_eq!(pool.integrator, to_a(&f.integrator));
+    let mut ix = create_pool_ix(&f.creator, &standard_game(), params, path);
+    let slot = integrator_slot(&ix);
+    ix.accounts[slot] = solana_instruction::AccountMeta::new_readonly(program_id(), false);
+    m.process_and_validate_instruction(
+        &ix,
+        &accounts,
+        &[Check::err(custom(err(E::IntegratorMismatch)))],
+    );
+}
+
 #[test]
 fn initial_boxes_is_capped_by_max_own_boxes_with_override_precedence() {
     // ARCHITECTURE › Limits: 5 own boxes; PROGRAM §3.6: the override replaces the config value.

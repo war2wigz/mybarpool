@@ -1,3 +1,66 @@
+#### 2026-11-11 01:22:31.793167163 UTC
+
+Solana CLI Version: solana-cli 4.3.2 (src:a2033000; feat:c9ad34d2, client:Agave)
+
+| Name | CUs | Delta |
+|------|------|-------|
+| initialize | 26387 | -- |
+| update_config_full | 21502 | -- |
+| set_wallet_override_create | 13839 | -- |
+| set_wallet_override_update | 11499 | -- |
+| close_wallet_override | 10070 | -- |
+| create_game | 15733 | -- |
+| update_kickoff | 11619 | -- |
+| post_scores_q1 | 11630 | -- |
+| post_scores_final | 11642 | -- |
+| mark_game | 11076 | -- |
+| create_pool_sol | 43921 | +125 |
+| create_pool_sol_5_boxes | 50011 | +125 |
+| create_pool_spl | 53673 | +125 |
+| create_pool_sol_integrator | 44160 | - new - |
+| buy_1 | 28652 | -- |
+| buy_3 | 29030 | -- |
+| buy_25th_locks | 30620 | -- |
+| buy_spl_1 | 30770 | -- |
+| sponsor_new | 28676 | -- |
+| sponsor_box_new | 28710 | -- |
+| sponsor_top_up | 26279 | -- |
+| rotate_gate_key | 11263 | -- |
+| buy_link_sol | 28854 | -- |
+| buy_allowlist_sol_depth_1 | 29052 | -- |
+| buy_allowlist_sol_depth_10 | 30904 | -- |
+| buy_allowlist_sol_depth_32 | 35412 | -- |
+| close_counter | 7251 | -- |
+| set_var | 17604 | +780 |
+| sample_var | 29773 | -- |
+| sample_var_already_sampled | 14493 | -- |
+| draw | 20702 | +8 |
+| replace_var | 18276 | +780 |
+| settle_q1_sol | 27350 | +6 |
+| settle_q2_sol | 22865 | +4 |
+| settle_q4_sol | 22866 | +4 |
+| settle_q1_final_only | 21849 | -2 |
+| settle_q1_sol_integrator | 29846 | +602 |
+| settle_q1_sol_integrator_redirected | 29862 | - new - |
+| settle_q1_ore | 106669 | +51 |
+| settle_q1_ore_atas_exist | 42814 | +51 |
+| close_pool_sol | 18251 | -- |
+| close_pool_ore | 50220 | -- |
+| return_boxes_first_sol_2_owners | 30215 | +11 |
+| return_boxes_25_owners_sol | 136070 | +9 |
+| return_boxes_ore_3_owners_atas_missing | 107743 | +6 |
+| return_boxes_ore_9_owners_atas_missing | 282278 | -- |
+| return_boxes_ore_11_owners_atas_exist | 122289 | -2 |
+| return_sponsorship_sol | 23649 | -- |
+| return_sponsorship_ore_ata_missing | 49295 | -- |
+| cancel_pool_open | 17768 | -- |
+| split_first_sol_3_owners | 32719 | -- |
+| split_ore_3_owners_atas_missing | 107545 | -- |
+| reclaim_sol_open | 21446 | -- |
+| reclaim_ore_locked_ata_missing | 44322 | -- |
+| reclaim_sponsorship_sol | 23245 | -- |
+| close_sponsorship | 14588 | -- |
+
 #### 2026-10-25 00:38:46.777786741 UTC
 
 Solana CLI Version: solana-cli 4.3.2 (src:a2033000; feat:c9ad34d2, client:Agave)

@@ -251,7 +251,7 @@ every account read after a CPI is reloaded.
 | `Sponsorship` | `["sponsorship", pool, sponsor wallet]` |
 | event authority | Anchor's `["__event_authority"]` (the `emit_cpi!` pair on every emitting instruction) |
 
-**Every `UncheckedAccount`** (38; the `CHECK` line is the one Anchor requires, the constraint
+**Every `UncheckedAccount`** (47, the seven `memo_program` slots in one row; the `CHECK` line is the one Anchor requires, the constraint
 column is the `#[account]` attribute; "checked in the handler" names the `require!` that
 pins it):
 
@@ -270,6 +270,7 @@ pins it):
 | `create_pool.rs` | `vault` | seeds pin it to the pool; this handler funds or initialises it and only it. | `mut, seeds = [VAULT_SEED, pool.key().as_ref()], bump` |
 | `create_pool.rs` | `wallet_override` | seeds pin it to the canonical address; decoded only when it holds this program's data. | `seeds = [OVERRIDE_SEED, creator.key().as_ref()], bump` |
 | `create_pool.rs` | `slot_hashes` | `address = sysvar::slot_hashes::ID`. | `address = sysvar::slot_hashes::ID` |
+| `create_pool.rs` | `integrator?` | compared in the handler to `params.integrator`, required iff `integrator_bps > 0`, not executable; never read further, never written. | `mut` |
 | `draw.rs` | `var` | owner `ENTROPY_PROGRAM` by constraint, `== pool.var` and every field by the handler. | `owner = ENTROPY_PROGRAM @ MybarpoolError::VarNotEntropy` |
 | `reclaim.rs` | `vault` | seeds + the stored `vault_bump` pin it to `pool.vault`. | `mut, seeds = [VAULT_SEED, pool.key().as_ref()], bump = pool.vault_bump` |
 | `reclaim.rs` | `box_owner_token_account?` | compared to the owner's derived associated token account in the handler. SPL | `mut` |
@@ -1013,7 +1014,10 @@ maximum. Regenerated 2026-10-24 after the six-slot config and the audit fixes: e
 instruction that reads the config pays about 680 CU more for the larger account, `initialize`
 and `update_config_full` about 6,000 more for six rules, and an SPL payout to an existing
 token account no longer runs the no-op `create_idempotent` (§8), which is where the two
-`atas_exist` rows fall.
+`atas_exist` rows fall. Regenerated again 2026-11-10: `create_pool` pays 125 CU more for
+its optional integrator account, and a `settle` that pays an integrator about 600 more for
+the rent comparison (§9); the `set_var`, `replace_var`, `draw` and `return_boxes` rows moved
+with the 2026-11-02 draw grace and are first measured here.
 
 | Row | CU | Limit to set |
 |---|---|---|
@@ -1027,9 +1031,10 @@ token account no longer runs the no-op `create_idempotent` (§8), which is where
 | `post_scores_q1` | 11,630 | 43,956 |
 | `post_scores_final` | 11,642 | 43,970 |
 | `mark_game` | 11,076 | 43,291 |
-| `create_pool_sol` | 43,796 | 82,555 |
-| `create_pool_sol_5_boxes` | 49,886 | 89,863 |
-| `create_pool_spl` | 53,548 | 94,257 |
+| `create_pool_sol` | 43,921 | 82,705 |
+| `create_pool_sol_5_boxes` | 50,011 | 90,013 |
+| `create_pool_spl` | 53,673 | 94,407 |
+| `create_pool_sol_integrator` | 44,160 | 82,992 |
 | `buy_1` | 28,652 | 64,382 |
 | `buy_3` | 29,030 | 64,836 |
 | `buy_25th_locks` | 30,620 | 66,744 |
@@ -1043,25 +1048,26 @@ token account no longer runs the no-op `create_idempotent` (§8), which is where
 | `buy_allowlist_sol_depth_10` | 30,904 | 67,084 |
 | `buy_allowlist_sol_depth_32` | 35,412 | 72,494 |
 | `close_counter` | 7,251 | 38,701 |
-| `set_var` | 16,824 | 50,188 |
+| `set_var` | 17,604 | 51,124 |
 | `sample_var` | 29,773 | 65,727 |
 | `sample_var_already_sampled` | 14,493 | 47,391 |
-| `draw` | 20,694 | 54,832 |
-| `replace_var` | 17,496 | 50,995 |
-| `settle_q1_sol` | 27,344 | 62,812 |
-| `settle_q2_sol` | 22,861 | 57,433 |
-| `settle_q4_sol` | 22,862 | 57,434 |
-| `settle_q1_final_only` | 21,851 | 56,221 |
-| `settle_q1_sol_integrator` | 29,244 | 65,092 |
-| `settle_q1_ore` | 106,618 | 157,941 |
-| `settle_q1_ore_atas_exist` | 42,763 | 81,315 |
+| `draw` | 20,702 | 54,842 |
+| `replace_var` | 18,276 | 51,931 |
+| `settle_q1_sol` | 27,350 | 62,820 |
+| `settle_q2_sol` | 22,865 | 57,438 |
+| `settle_q4_sol` | 22,866 | 57,439 |
+| `settle_q1_final_only` | 21,849 | 56,218 |
+| `settle_q1_sol_integrator` | 29,846 | 65,815 |
+| `settle_q1_sol_integrator_redirected` | 29,862 | 65,834 |
+| `settle_q1_ore` | 106,669 | 158,002 |
+| `settle_q1_ore_atas_exist` | 42,814 | 81,376 |
 | `close_pool_sol` | 18,251 | 51,901 |
 | `close_pool_ore` | 50,220 | 90,264 |
-| `return_boxes_first_sol_2_owners` | 30,204 | 66,244 |
-| `return_boxes_25_owners_sol` | 136,061 | 193,273 |
-| `return_boxes_ore_3_owners_atas_missing` | 107,737 | 159,284 |
+| `return_boxes_first_sol_2_owners` | 30,215 | 66,258 |
+| `return_boxes_25_owners_sol` | 136,070 | 193,284 |
+| `return_boxes_ore_3_owners_atas_missing` | 107,743 | 159,291 |
 | `return_boxes_ore_9_owners_atas_missing` | 282,278 | 368,733 |
-| `return_boxes_ore_11_owners_atas_exist` | 122,291 | 176,749 |
+| `return_boxes_ore_11_owners_atas_exist` | 122,289 | 176,746 |
 | `return_sponsorship_sol` | 23,649 | 58,378 |
 | `return_sponsorship_ore_ata_missing` | 49,295 | 89,154 |
 | `cancel_pool_open` | 17,768 | 51,321 |
@@ -1119,14 +1125,21 @@ entry (depth 1 → 32: 29,819 → 36,179).
   and `ore_settle_with_a_foreign_token_account_at_the_derived_address_still_fails`.
 - **A SOL ladder has a rent floor.** A SOL payout to a wallet that holds nothing at that
   moment (a buyer who emptied it since) creates the account, and the runtime refuses an
-  account left below `minimum_balance(0)`, 890,880 lamports, so a share under that floor to
-  such a wallet fails the whole instruction until the wallet is funded or the batch leaves it
-  out. The smallest share is a split's `unpaid_prize_pool / 25`: on the launch ladder (0.05
-  SOL minimum) a split after Q1 pays about 35,000,000 lamports a box, forty times the floor;
-  a `min_price` of 1,000,000 lamports or less would put a split share under it. The admin
-  keeps the SOL ladder well above that; no program check, since the floor depends on the
+  account left below `minimum_balance(0)`, 890,880 lamports (650,240 at mainnet's rate), so a
+  share under that floor to such a wallet fails the whole instruction until the wallet is
+  funded or the batch leaves it out. Every amount but one is set by the admin's ladder. The
+  smallest of those is a split's `unpaid_prize_pool / 25`: on the launch ladder (0.05 SOL
+  minimum) a split after Q1 pays about 35,000,000 lamports a box, forty times the floor, and
+  the least any pool can pay is 10,625,000 (an `Even` pool at the 15 % maximum fee, suspended
+  after Q3), twelve times; the creator fee is 62,500,000 and the smallest prize 212,500,000.
+  A `min_price` of 1,000,000 lamports or less would put a split share under the floor. The
+  admin keeps the SOL ladder well above that; no program check, since the floor depends on the
   preset, the quarter and the rent schedule, and on SPL pools there is none (the ATA's rent is
-  the payer's).
+  the payer's). The one amount the ladder does not bound is the integrator fee, whose rate
+  and wallet are the pool creator's: 1 bps of the smallest pool is 125,000 lamports, and an
+  empty integrator wallet would have held the pool's first prize and every later one. Since
+  the 2026-11-10 audit `settle` pays an integrator fee the integrator's account could not
+  hold to `fee_wallet` instead (§9).
 - **A Squads-wrapped `update_config` carries one or two token rules.** With six rules the
   full-params instruction is about 1,017 bytes of inner message, beyond what a legacy
   transaction can wrap in a Squads proposal; a rule is 98 bytes plus the option byte, so the
@@ -1297,6 +1310,41 @@ snapshot was re-frozen; seventy-two errors in all. Mollusk: `draw_within_the_gra
 `set_var_and_replace_var_at_or_after_kickoff_are_var_after_kickoff`,
 `return_boxes_locked_undrawn_with_a_var_bound_waits_for_the_draw_grace`; localnet:
 `returns.test.ts` item 7.
+
+### The 2026-11-10 audit
+
+One finding in the program's money path was fixed in the program; one mint check was added.
+
+| Finding | Severity | Fix |
+|---|---|---|
+| The integrator is the pool creator's choice, and three choices made the pool's first `settle` impossible, and with it every prize until the thirty-day reclaim: this program's id (`settle` reads it as an absent optional account, `FeeAccountMismatch`), a key the runtime will not write-lock (a sysvar: `settle`'s `mut` fails), and on a SOL pool an empty wallet with a fee under the rent floor (125,000 lamports at 1 bps of the smallest pool; the runtime refuses the credit). | Blocker | `create_pool` takes the integrator as a writable account, required iff `integrator_bps > 0`, equal to `params.integrator` and not executable (`IntegratorMismatch`; `ConstraintMut` when the runtime demoted it). `settle` on a SOL pool pays an integrator fee that would leave the integrator's account under the rent-exempt minimum for its data length to `fee_wallet`, and `QuarterSettled` says so (`integrator_fee` 0, `platform_fee` carrying both). |
+| `check_mint` accepted `ConfidentialTransferMint`; under it a holder can set their own token account to refuse non-confidential credits, which fails a payout to them and the instruction with it. | Medium | Refused with the other six (`UnsupportedMintExtension`). |
+
+The redirect is decided at the integrator's leg, after the prize, the platform fee and the
+creator fee have moved, so an integrator who is also the winner or the creator is judged on
+the balance those left; it compares `lamports + integrator_fee` with
+`Rent::minimum_balance(data_len)`, the runtime's own rule, and errs toward redirecting. The
+creator leg and the prize leg carry no redirect: at the minimum price neither is within a
+factor of twelve of the floor (§8). The pool's stored fees are untouched, so §3.4 and the
+fuzz oracle's destination list (`fee_wallet` was already one of `settle`'s) hold as they
+were. `create_pool`'s account list changed, so the schema snapshot was re-frozen; no new
+error or event. Mollusk does not demote reserved keys when it compiles a message, so the
+write-lock refusal is tested by passing the account read-only, as the runtime would.
+Mollusk (`pools.rs`): `the_integrator_account_is_passed_exactly_when_the_pool_has_an_integrator`,
+`this_program_as_the_integrator_is_refused`,
+`an_integrator_the_runtime_will_not_write_lock_is_refused`,
+`a_program_as_the_integrator_is_refused`,
+`an_integrator_on_an_spl_pool_is_passed_the_same_way`; (`settle.rs`):
+`an_integrator_fee_an_unfunded_integrator_could_not_hold_goes_to_the_fee_wallet`,
+`an_integrator_emptied_between_create_and_settle_does_not_hold_the_prize`,
+`a_funded_integrator_is_paid_a_fee_below_the_rent_floor`,
+`the_rent_floor_is_the_integrator_accounts_own`,
+`an_unfunded_integrator_is_paid_a_fee_that_makes_it_rent_exempt`,
+`an_integrator_who_is_also_the_winner_is_judged_after_the_prize`,
+`final_only_redirects_with_the_final_and_never_before`,
+`ore_settle_pays_an_integrator_whose_wallet_holds_no_sol`; (`config.rs`):
+`token_2022_extensions_that_break_transfers_are_unsupported_the_rest_are_fine`; localnet:
+`pools.test.ts` item 2, `settlement.test.ts` item 4a.
 
 ## 10. Out of scope
 

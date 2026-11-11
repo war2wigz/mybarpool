@@ -597,6 +597,239 @@ fn integrator_variant_without_or_with_the_wrong_integrator_is_fee_account_mismat
     }
 }
 
+// The integrator fee and the rent floor (2026-11-10 audit). 1 bps of the 1.25 SOL pot is
+// 125,000 lamports; an account with no data is rent-exempt from `rent_for(0)` = 890,880. A
+// credit that leaves an account between zero and its minimum fails the whole transaction
+// (Mollusk applies the runtime's own check after every instruction, as these tests rely on).
+const DUST_FEE: u64 = 125_000;
+
+fn dust_integrator_params(integrator: &Pubkey) -> CreatePoolParams {
+    CreatePoolParams {
+        integrator: to_a(integrator),
+        integrator_bps: 1,
+        ..sol_params(0)
+    }
+}
+
+/// Q1 of a drawn SOL pool whose integrator `account` is as given: the result, and the
+/// lamports `fee_wallet`, the integrator and the winner gained.
+fn settle_q1_with_integrator_account(
+    f: &Fixture,
+    params: &CreatePoolParams,
+    account: solana_account::Account,
+) -> (mollusk_svm::result::InstructionResult, Pool, [u64; 3]) {
+    let m = mollusk_for_settlement(T0);
+    assert!(m.config.rent_exempt_checks);
+    let integrator = to_m(&params.integrator);
+    let pool = drawn_pool_for_settlement(f, &f.expected_config(), params, 0);
+    let (ix, mut accounts) = settle_sol(f, &m, &pool, 1, 1, &f.buyer_2, Some(integrator));
+    set_account(&mut accounts, integrator, account);
+    let before = [f.fee_wallet, integrator, f.buyer_2].map(|k| lamports_of(&accounts, &k));
+    let result = m.process_and_validate_instruction(&ix, &accounts, &[Check::success()]);
+    let gained = [f.fee_wallet, integrator, f.buyer_2];
+    let gained = [0, 1, 2].map(|i| account_of(&result, &gained[i]).lamports - before[i]);
+    (result, pool, gained)
+}
+
+#[test]
+fn an_integrator_fee_an_unfunded_integrator_could_not_hold_goes_to_the_fee_wallet() {
+    // PROGRAM §4.5 (3), 2026-11-10 audit: before the fix this settlement failed with
+    // `InsufficientFundsForRent` for as long as the creator-chosen address stayed empty, and
+    // with it the prize and every later quarter. Now the winner, the platform and the creator
+    // are paid, the integrator's fee goes with the platform's, and the event says so.
+    let f = Fixture::new();
+    let params = dust_integrator_params(&f.integrator);
+    let (result, pool, [fee_wallet, integrator, winner]) =
+        settle_q1_with_integrator_account(&f, &params, system_account(0));
+    assert_eq!(pool.integrator_fee, DUST_FEE);
+    assert_eq!(fee_wallet, PLATFORM_FEE + DUST_FEE);
+    assert_eq!(integrator, 0);
+    assert_eq!(winner, pool_prizes(&f, &params)[0]);
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert!(ev.fees_paid_now);
+    assert_eq!(
+        (ev.platform_fee, ev.creator_fee, ev.integrator_fee),
+        (PLATFORM_FEE + DUST_FEE, CREATOR_FEE, 0)
+    );
+    // The pool's stored fees are what `create_pool` fixed; the vault holds the rent and the
+    // unpaid prizes, as after any first settlement.
+    let after = decode_pool(account_of(&result, &pool_key(&f, &pool)));
+    assert_eq!(
+        after,
+        settled_pool(&f, &f.expected_config(), &params, 0, 1, true)
+    );
+    assert_eq!(after.integrator_fee, DUST_FEE);
+    assert_eq!(
+        account_of(&result, &vault_pda(&pool_key(&f, &pool)).0).lamports,
+        rent_for(0) + after.unpaid_prize_pool
+    );
+}
+
+fn pool_prizes(f: &Fixture, params: &CreatePoolParams) -> [u64; 4] {
+    settled_pool(f, &f.expected_config(), params, 0, 1, true).quarter_prize
+}
+
+#[test]
+fn an_integrator_emptied_between_create_and_settle_does_not_hold_the_prize() {
+    // The creator's option the audit described: fund the address for `create_pool`, empty
+    // it, and decide after the final whether to fund it again. The pool no longer waits.
+    let f = Fixture::new();
+    let params = dust_integrator_params(&f.integrator);
+    let m = mollusk_for_pools(T0, SLOT_HASH);
+    let accounts = pool_base(&f, &m, &f.expected_config());
+    assert_eq!(lamports_of(&accounts, &f.integrator), LAMPORTS_PER_SOL);
+    m.process_and_validate_instruction(
+        &create_pool_ix(&f.creator, &standard_game(), params, TokenPath::default()),
+        &accounts,
+        &[Check::success()],
+    );
+    let (result, _, [fee_wallet, integrator, winner]) =
+        settle_q1_with_integrator_account(&f, &params, system_account(0));
+    assert_eq!(
+        (fee_wallet, integrator, winner),
+        (PLATFORM_FEE + DUST_FEE, 0, pool_prizes(&f, &params)[0])
+    );
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert_eq!(ev.integrator_fee, 0);
+}
+
+#[test]
+fn a_funded_integrator_is_paid_a_fee_below_the_rent_floor() {
+    // The redirect is for the credit the runtime refuses and no other: an integrator that
+    // ends at or above its minimum is paid, to the lamport.
+    let f = Fixture::new();
+    let params = dust_integrator_params(&f.integrator);
+    for (lamports, paid) in [
+        (LAMPORTS_PER_SOL, true),
+        (rent_for(0), true),
+        (rent_for(0) - DUST_FEE, true), // ends exactly at the minimum
+        (rent_for(0) - DUST_FEE - 1, false), // one lamport short of it
+        (1, false),
+    ] {
+        let (result, _, [fee_wallet, integrator, _]) =
+            settle_q1_with_integrator_account(&f, &params, system_account(lamports));
+        let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+        if paid {
+            assert_eq!(
+                (fee_wallet, integrator),
+                (PLATFORM_FEE, DUST_FEE),
+                "{lamports}"
+            );
+            assert_eq!(
+                (ev.platform_fee, ev.integrator_fee),
+                (PLATFORM_FEE, DUST_FEE),
+                "{lamports}"
+            );
+        } else {
+            assert_eq!(
+                (fee_wallet, integrator),
+                (PLATFORM_FEE + DUST_FEE, 0),
+                "{lamports}"
+            );
+            assert_eq!(
+                (ev.platform_fee, ev.integrator_fee),
+                (PLATFORM_FEE + DUST_FEE, 0),
+                "{lamports}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_rent_floor_is_the_integrator_accounts_own() {
+    // "Below the rent-exempt minimum for its data length": an account with data needs more.
+    let f = Fixture::new();
+    let params = dust_integrator_params(&f.integrator);
+    let with_data = |lamports: u64| solana_account::Account {
+        lamports,
+        data: vec![0u8; 100],
+        owner: f.stranger,
+        executable: false,
+        rent_epoch: 0,
+    };
+    let (_, _, [fee_wallet, integrator, _]) =
+        settle_q1_with_integrator_account(&f, &params, with_data(rent_for(100)));
+    assert_eq!((fee_wallet, integrator), (PLATFORM_FEE, DUST_FEE));
+    // Exempt for no data, short for a hundred bytes: the credit would be refused.
+    let (_, _, [fee_wallet, integrator, _]) =
+        settle_q1_with_integrator_account(&f, &params, with_data(rent_for(0)));
+    assert_eq!((fee_wallet, integrator), (PLATFORM_FEE + DUST_FEE, 0));
+}
+
+#[test]
+fn an_unfunded_integrator_is_paid_a_fee_that_makes_it_rent_exempt() {
+    // 100 bps is 12,500,000 lamports, fourteen times the floor: nothing to redirect.
+    let f = Fixture::new();
+    let mut params = integrator_params();
+    params.integrator = to_a(&f.integrator);
+    let (result, _, [fee_wallet, integrator, _]) =
+        settle_q1_with_integrator_account(&f, &params, system_account(0));
+    assert_eq!((fee_wallet, integrator), (PLATFORM_FEE, 12_500_000));
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert_eq!(
+        (ev.platform_fee, ev.integrator_fee),
+        (PLATFORM_FEE, 12_500_000)
+    );
+}
+
+#[test]
+fn an_integrator_who_is_also_the_winner_is_judged_after_the_prize() {
+    // The check reads the balance at the integrator's leg, after the prize and the other
+    // fees have landed: an empty wallet that just won is no longer empty.
+    let f = Fixture::new();
+    let params = dust_integrator_params(&f.buyer_2);
+    let (result, _, [fee_wallet, integrator, _]) =
+        settle_q1_with_integrator_account(&f, &params, system_account(0));
+    assert_eq!(fee_wallet, PLATFORM_FEE);
+    assert_eq!(integrator, pool_prizes(&f, &params)[0] + DUST_FEE);
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert_eq!(ev.integrator_fee, DUST_FEE);
+}
+
+#[test]
+fn final_only_redirects_with_the_final_and_never_before() {
+    // PROGRAM §4.5: Q1–Q3 of a `FinalOnly` pool move nothing, so there is nothing to
+    // redirect; the fees and the question come with the final.
+    let f = Fixture::new();
+    let m = mollusk_for_settlement(T0);
+    let params = CreatePoolParams {
+        preset: PayoutPreset::FinalOnly,
+        ..dust_integrator_params(&f.integrator)
+    };
+    let pool = drawn_pool_for_settlement(&f, &f.expected_config(), &params, 0);
+    let (ix, mut accounts) = settle_sol(&f, &m, &pool, 1, 1, &f.buyer_2, Some(f.integrator));
+    set_account(&mut accounts, f.integrator, system_account(0));
+    let result = m.process_and_validate_instruction(&ix, &accounts, &[Check::success()]);
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert!(!ev.fees_paid_now);
+    assert_eq!(
+        (ev.platform_fee, ev.creator_fee, ev.integrator_fee),
+        (0, 0, 0)
+    );
+
+    let pool = settled_pool(&f, &f.expected_config(), &params, 0, 3, false);
+    let winner = winner_of(&f, 3);
+    let (ix, mut accounts) = settle_sol(&f, &m, &pool, 4, 4, &winner, Some(f.integrator));
+    set_account(&mut accounts, f.integrator, system_account(0));
+    let fw0 = lamports_of(&accounts, &f.fee_wallet);
+    let result = m.process_and_validate_instruction(&ix, &accounts, &[Check::success()]);
+    assert_eq!(
+        account_of(&result, &f.fee_wallet).lamports - fw0,
+        PLATFORM_FEE + DUST_FEE
+    );
+    assert_eq!(account_of(&result, &f.integrator).lamports, 0);
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert!(ev.fees_paid_now);
+    assert_eq!(
+        (ev.platform_fee, ev.integrator_fee),
+        (PLATFORM_FEE + DUST_FEE, 0)
+    );
+    assert_eq!(
+        decode_pool(account_of(&result, &pool_key(&f, &pool))).status,
+        PoolStatus::Settled
+    );
+}
+
 #[test]
 fn a_pool_without_an_integrator_never_reads_the_slot() {
     // this brief: a passed account is ignored.
@@ -1141,6 +1374,49 @@ fn ore_settle_q1_with_every_ata_missing_creates_three_and_pays() {
         settled_pool(&f, &f.expected_config(), &ore_params(0), 0, 1, true)
     );
     assert_eq!(event_names(&result), ["QuarterSettled"]);
+}
+
+#[test]
+fn ore_settle_pays_an_integrator_whose_wallet_holds_no_sol() {
+    // PROGRAM §4.5 (3): the rent-floor redirect is for SOL pools. An SPL fee goes to the
+    // integrator's token account, whose rent is the keeper's, whatever the wallet holds.
+    let f = Fixture::new();
+    let m = mollusk_for_settlement(T0);
+    let params = CreatePoolParams {
+        integrator: to_a(&f.integrator),
+        integrator_bps: 1,
+        ..ore_params(0)
+    };
+    let pool = drawn_pool_for_settlement(&f, &f.expected_config(), &params, 0);
+    let (spl, mut accounts) = ore_setup(&f, &m, &pool, 1, 25 * PRICE_ORE, &f.buyer_2, true);
+    let integrator_ata = spl.integrator_ata.expect("the pool has an integrator");
+    set_account(&mut accounts, f.integrator, system_account(0));
+    set_account(&mut accounts, integrator_ata, system_account(0));
+    let ix = settle_ix(
+        &f,
+        &f.keeper,
+        &pool,
+        &standard_game(),
+        1,
+        &f.buyer_2,
+        SettleAccounts {
+            integrator: Some(f.integrator),
+            spl: Some(spl),
+        },
+    );
+    let result = m.process_and_validate_instruction(&ix, &accounts, &[Check::success()]);
+    assert_eq!(
+        token_amount_of(&result, &integrator_ata),
+        pool.integrator_fee
+    );
+    assert_eq!(token_amount_of(&result, &spl.fee_ata), ORE_PLATFORM_FEE);
+    assert_eq!(account_of(&result, &f.integrator).lamports, 0);
+    let ev: QuarterSettled = emitted_event(&result).expect("QuarterSettled");
+    assert_eq!(
+        (ev.platform_fee, ev.integrator_fee),
+        (ORE_PLATFORM_FEE, pool.integrator_fee)
+    );
+    assert!(pool.integrator_fee > 0);
 }
 
 #[test]

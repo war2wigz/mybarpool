@@ -306,8 +306,9 @@ pub struct VarReplaced {
 
 /// PROGRAM §7 `QuarterSettled`: one quarter paid (or recorded, on a zero share). The three fee
 /// fields are the amounts moved in **this** call — the pool's stored fees when `fees_paid_now`,
-/// zero otherwise (the stored amounts are in `PoolCreated`). Clients show a box as won only on
-/// this event.
+/// zero otherwise (the stored amounts are in `PoolCreated`) — and to whom: an integrator fee
+/// that `settle` paid to `fee_wallet` (PROGRAM §4.5) is in `platform_fee`. Clients show a box
+/// as won only on this event.
 #[event]
 pub struct QuarterSettled {
     /// Unix time of the write.
@@ -329,11 +330,12 @@ pub struct QuarterSettled {
     pub amount: u64,
     /// True on the call that moved the fees (the first non-zero prize).
     pub fees_paid_now: bool,
-    /// `platform_fee` moved in this call, else 0.
+    /// What `fee_wallet` was paid in this call, else 0: `platform_fee`, plus `integrator_fee`
+    /// when the integrator's account could not receive it.
     pub platform_fee: u64,
     /// `creator_fee` moved in this call, else 0.
     pub creator_fee: u64,
-    /// `integrator_fee` moved in this call, else 0.
+    /// `integrator_fee` paid to the integrator in this call, else 0.
     pub integrator_fee: u64,
 }
 

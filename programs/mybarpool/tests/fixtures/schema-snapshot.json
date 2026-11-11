@@ -1771,6 +1771,12 @@
           "optional": false
         },
         {
+          "name": "integrator",
+          "writable": true,
+          "signer": false,
+          "optional": true
+        },
+        {
           "name": "event_authority",
           "writable": false,
           "signer": false,

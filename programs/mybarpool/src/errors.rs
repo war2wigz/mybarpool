@@ -84,7 +84,8 @@ pub enum MybarpoolError {
     /// 6019: creator add-on plus integrator fee exceed the add-on budget.
     #[msg("Add-on budget exceeded")]
     AddonBudgetExceeded,
-    /// 6020: `integrator_bps` set without an integrator, or vice versa.
+    /// 6020: `integrator_bps` set without an integrator, or vice versa; or the integrator account
+    /// `create_pool` takes is missing, not expected, another key, or a program.
     #[msg("Integrator and integrator fee do not match")]
     IntegratorMismatch,
     /// 6021: the creator is at their open-pool limit for this game.

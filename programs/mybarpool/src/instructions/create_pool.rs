@@ -113,6 +113,13 @@ pub struct CreatePool<'info> {
     #[account(address = sysvar::slot_hashes::ID)]
     pub slot_hashes: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
+    /// CHECK: compared in the handler to `params.integrator`; never read further, never written.
+    /// The integrator wallet; required exactly when `integrator_bps > 0`. Taken writable because
+    /// `settle` takes it writable: this program's id reads as an absent optional account and a
+    /// key the runtime will not write-lock fails `mut`, so an integrator no settlement could be
+    /// built for is refused here, not at the first prize (2026-11-10 audit).
+    #[account(mut)]
+    pub integrator: Option<UncheckedAccount<'info>>,
 }
 
 /// `missing_mut_constraint` names `config` and `game` here: both are read-only and the lint
@@ -138,6 +145,7 @@ pub fn handle_create_pool(ctx: Context<CreatePool>, params: CreatePoolParams) ->
         token_program,
         slot_hashes,
         system_program,
+        integrator,
         ..
     } = ctx.accounts;
 
@@ -199,6 +207,26 @@ pub fn handle_create_pool(ctx: Context<CreatePool>, params: CreatePoolParams) ->
         (params.integrator_bps == 0) == (params.integrator == Pubkey::default()),
         MybarpoolError::IntegratorMismatch
     );
+    // The integrator account: present iff the pool has an integrator, the wallet the params
+    // name, and not a program (2026-11-10 audit).
+    match integrator.as_ref() {
+        Some(account) => {
+            require!(
+                params.integrator_bps > 0,
+                MybarpoolError::IntegratorMismatch
+            );
+            require_keys_eq!(
+                account.key(),
+                params.integrator,
+                MybarpoolError::IntegratorMismatch
+            );
+            require!(!account.executable, MybarpoolError::IntegratorMismatch);
+        }
+        None => require!(
+            params.integrator_bps == 0,
+            MybarpoolError::IntegratorMismatch
+        ),
+    }
     let limits = Limits::for_creator(config, wallet_override)?;
     require!(
         counter.open_count < limits.max_open_pools,

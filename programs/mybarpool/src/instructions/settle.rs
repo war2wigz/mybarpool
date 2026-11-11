@@ -255,6 +255,7 @@ pub fn handle_settle(ctx: Context<Settle>, quarter: u8) -> Result<()> {
     // instruction with no early return between them: any failure reverts them all.
     let amount = pool.quarter_prize[q];
     let mut fees_paid_now = false;
+    let mut integrator_fee_to_platform = false;
     if amount > 0 {
         let pool_key = pool.key();
         let game_key = pool.game;
@@ -322,6 +323,20 @@ pub fn handle_settle(ctx: Context<Settle>, quarter: u8) -> Result<()> {
                 creator_fee,
             )?;
             if let Some(integrator_info) = integrator_info.as_ref() {
+                // A SOL credit that leaves an account below its rent-exempt minimum fails the
+                // whole transaction, and the integrator is the creator's choice: such a fee
+                // goes to `fee_wallet` instead, so it cannot hold the prize (2026-11-10 audit).
+                integrator_fee_to_platform = spl.is_none()
+                    && integrator_info
+                        .lamports()
+                        .checked_add(integrator_fee)
+                        .ok_or(MybarpoolError::MathOverflow)?
+                        < Rent::get()?.minimum_balance(integrator_info.data_len());
+                let (to, to_ta) = if integrator_fee_to_platform {
+                    (fee_wallet.to_account_info(), fee_ta)
+                } else {
+                    (integrator_info.clone(), integrator_ta)
+                };
                 pay_out(
                     spl.as_ref(),
                     &vault_info,
@@ -331,8 +346,8 @@ pub fn handle_settle(ctx: Context<Settle>, quarter: u8) -> Result<()> {
                     &pool_seeds,
                     &payer,
                     &system_info,
-                    integrator_info,
-                    integrator_ta.as_ref(),
+                    &to,
+                    to_ta.as_ref(),
                     integrator_fee,
                 )?;
             }
@@ -346,10 +361,17 @@ pub fn handle_settle(ctx: Context<Settle>, quarter: u8) -> Result<()> {
         pool.status = PoolStatus::Settled;
     }
 
-    let (platform_fee, creator_fee, integrator_fee) = if fees_paid_now {
-        (pool.platform_fee, pool.creator_fee, pool.integrator_fee)
-    } else {
+    // What moved, and to whom: a redirected integrator fee is reported with the platform's.
+    let (platform_fee, creator_fee, integrator_fee) = if !fees_paid_now {
         (0, 0, 0)
+    } else if integrator_fee_to_platform {
+        let both = pool
+            .platform_fee
+            .checked_add(pool.integrator_fee)
+            .ok_or(MybarpoolError::MathOverflow)?;
+        (both, pool.creator_fee, 0)
+    } else {
+        (pool.platform_fee, pool.creator_fee, pool.integrator_fee)
     };
     emit_cpi!(QuarterSettled {
         time: now,

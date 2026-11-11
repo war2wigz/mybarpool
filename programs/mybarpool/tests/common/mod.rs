@@ -1228,6 +1228,8 @@ pub struct TokenPath {
     pub token_program: Option<Pubkey>,
 }
 
+/// `create_pool` with the integrator account the params name (PROGRAM §4.3: present exactly
+/// when the pool has an integrator), as the SDK's wrapper passes it.
 pub fn create_pool_ix(
     creator: &Pubkey,
     game: &Pubkey,
@@ -1249,6 +1251,7 @@ pub fn create_pool_ix(
             token_program: token.token_program.map(|k| to_a(&k)),
             slot_hashes: to_a(&solana_sdk_ids::sysvar::slot_hashes::ID),
             system_program: anchor_lang::system_program::ID,
+            integrator: (params.integrator != APubkey::default()).then_some(params.integrator),
             event_authority: to_a(&event_authority_pda()),
             program: mybarpool::ID,
         },

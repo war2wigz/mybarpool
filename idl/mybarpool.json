@@ -1142,6 +1142,17 @@
           "address": "11111111111111111111111111111111"
         },
         {
+          "name": "integrator",
+          "docs": [
+            "The integrator wallet; required exactly when `integrator_bps > 0`. Taken writable because",
+            "`settle` takes it writable: this program's id reads as an absent optional account and a",
+            "key the runtime will not write-lock fails `mut`, so an integrator no settlement could be",
+            "built for is refused here, not at the first prize (2026-11-10 audit)."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
           "name": "event_authority"
         },
         {
@@ -6685,8 +6696,9 @@
       "docs": [
         "PROGRAM §7 `QuarterSettled`: one quarter paid (or recorded, on a zero share). The three fee",
         "fields are the amounts moved in **this** call — the pool's stored fees when `fees_paid_now`,",
-        "zero otherwise (the stored amounts are in `PoolCreated`). Clients show a box as won only on",
-        "this event."
+        "zero otherwise (the stored amounts are in `PoolCreated`) — and to whom: an integrator fee",
+        "that `settle` paid to `fee_wallet` (PROGRAM §4.5) is in `platform_fee`. Clients show a box",
+        "as won only on this event."
       ],
       "type": {
         "kind": "struct",
@@ -6758,7 +6770,8 @@
           {
             "name": "platform_fee",
             "docs": [
-              "`platform_fee` moved in this call, else 0."
+              "What `fee_wallet` was paid in this call, else 0: `platform_fee`, plus `integrator_fee`",
+              "when the integrator's account could not receive it."
             ],
             "type": "u64"
           },
@@ -6772,7 +6785,7 @@
           {
             "name": "integrator_fee",
             "docs": [
-              "`integrator_fee` moved in this call, else 0."
+              "`integrator_fee` paid to the integrator in this call, else 0."
             ],
             "type": "u64"
           }

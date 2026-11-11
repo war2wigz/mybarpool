@@ -113,6 +113,16 @@ fn main() {
         sol_params(5),
         TokenPath::default(),
     );
+    let create_pool_sol_integrator = create_pool_ix(
+        &f.creator,
+        &standard_game(),
+        CreatePoolParams {
+            integrator: to_a(&f.integrator),
+            integrator_bps: 100,
+            ..sol_params(0)
+        },
+        TokenPath::default(),
+    );
     let create_sol_accounts = pool_base(&f, &m, &config);
 
     let creator_ore = solana_pubkey::Pubkey::new_from_array([8; 32]);
@@ -392,6 +402,37 @@ fn main() {
     );
     let settle_integrator_accounts =
         settlement_accounts(&f, &m, &config, &with_integrator, 4, None);
+    // 2026-11-10 audit: a 1 bps fee an empty integrator account could not hold goes to
+    // `fee_wallet` (PROGRAM §4.5).
+    let with_dust_integrator = drawn_pool_for_settlement(
+        &f,
+        &config,
+        &CreatePoolParams {
+            integrator: to_a(&f.integrator),
+            integrator_bps: 1,
+            ..sol_params(0)
+        },
+        0,
+    );
+    let settle_redirected = settle_ix(
+        &f,
+        &f.keeper,
+        &with_dust_integrator,
+        &standard_game(),
+        1,
+        &f.buyer_2,
+        SettleAccounts {
+            integrator: Some(f.integrator),
+            spl: None,
+        },
+    );
+    let mut settle_redirected_accounts =
+        settlement_accounts(&f, &m, &config, &with_dust_integrator, 4, None);
+    set_account(
+        &mut settle_redirected_accounts,
+        f.integrator,
+        system_account(0),
+    );
     let ore_pool = drawn_pool_for_settlement(&f, &config, &ore_params(0), 0);
     let ore_spl = SplSettle::derived(&f, &ore_pool, &f.buyer_2);
     let settle_ore = settle_ix(
@@ -783,6 +824,11 @@ fn main() {
             &create_sol_accounts,
         ))
         .bench(("create_pool_spl", &create_pool_spl, &create_spl_accounts))
+        .bench((
+            "create_pool_sol_integrator",
+            &create_pool_sol_integrator,
+            &create_sol_accounts,
+        ))
         .bench(("buy_1", &buy_1, &open_accounts))
         .bench(("buy_3", &buy_3, &open_accounts))
         .bench(("buy_25th_locks", &buy_25th, &almost_accounts))
@@ -825,6 +871,11 @@ fn main() {
             "settle_q1_sol_integrator",
             &settle_integrator,
             &settle_integrator_accounts,
+        ))
+        .bench((
+            "settle_q1_sol_integrator_redirected",
+            &settle_redirected,
+            &settle_redirected_accounts,
         ))
         .bench(("settle_q1_ore", &settle_ore, &settle_ore_accounts))
         .bench((
