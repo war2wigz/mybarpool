@@ -1,19 +1,20 @@
 //! Compute-unit table (ARCHITECTURE › Environments, build plan Step 0).
 //!
-//! `cargo bench -p mybarpool` after `anchor build --arch v3` rewrites
-//! `programs/mybarpool/compute_units.md`, which is committed. CI regenerates
-//! it and shows the diff as a review item; a changed row is not a failure.
+//! `cargo bench -p mybarpool` after `anchor build --arch v3` prepends a table
+//! to `programs/mybarpool/compute_units.md` when measurements change. CI shows
+//! the diff for review; a failed instruction aborts the run without writing.
 //! Each step adds one row per instruction; the DESIGN §10.4 headroom rule
 //! (+20% and +30k units) is checked against this table.
 
 #[path = "../tests/common/mod.rs"]
 mod common;
+mod report;
 
 use common::*;
-use mollusk_svm_bencher::MolluskComputeUnitBencher;
 use mybarpool::{CreatePoolParams, GameStatus, PayoutPreset, PoolStatus};
+use std::{fs, io, process::Command, time::SystemTime};
 
-fn main() {
+fn main() -> io::Result<()> {
     let f = Fixture::new();
     // Every key that is not a Fixture field is a literal, so a row never moves because the
     // fixture grew (Step 4 audit L1: `Pubkey::new_unique()` is a deterministic counter and
@@ -65,7 +66,7 @@ fn main() {
         account_for(&existing, &program_id(), mybarpool::WalletOverride::SIZE),
     ));
 
-    // Step 3: the game instructions. The bencher takes one Mollusk, so one clock (T0) must
+    // Step 3: the game instructions. All rows share one Mollusk, so one clock (T0) must
     // satisfy every row: create_game, update_kickoff and mark_game run on the standard record
     // (kickoff a day ahead); the two post_scores rows use a record whose kickoff was a day ago,
     // with Q1–Q3 posted 45 minutes apart, so the 15-minute floors are met.
@@ -802,152 +803,176 @@ fn main() {
         sponsorship_account(&settled_sponsored_key, &f.sponsor, 1_000_000_003),
     );
 
-    MolluskComputeUnitBencher::new(m)
-        .bench(("initialize", &initialize, &initialize_accounts))
-        .bench(("update_config_full", &update_config_full, &update_accounts))
-        .bench(("set_wallet_override_create", &set_create, &create_accounts))
-        .bench((
+    let rows = [
+        ("initialize", &initialize, &initialize_accounts),
+        ("update_config_full", &update_config_full, &update_accounts),
+        ("set_wallet_override_create", &set_create, &create_accounts),
+        (
             "set_wallet_override_update",
             &set_update,
             &existing_accounts,
-        ))
-        .bench(("close_wallet_override", &close, &existing_accounts))
-        .bench(("create_game", &create_game, &create_game_accounts))
-        .bench(("update_kickoff", &update_kickoff, &fresh_accounts))
-        .bench(("post_scores_q1", &post_q1, &post_q1_accounts))
-        .bench(("post_scores_final", &post_final, &post_final_accounts))
-        .bench(("mark_game", &mark_game, &fresh_accounts))
-        .bench(("create_pool_sol", &create_pool_sol, &create_sol_accounts))
-        .bench((
+        ),
+        ("close_wallet_override", &close, &existing_accounts),
+        ("create_game", &create_game, &create_game_accounts),
+        ("update_kickoff", &update_kickoff, &fresh_accounts),
+        ("post_scores_q1", &post_q1, &post_q1_accounts),
+        ("post_scores_final", &post_final, &post_final_accounts),
+        ("mark_game", &mark_game, &fresh_accounts),
+        ("create_pool_sol", &create_pool_sol, &create_sol_accounts),
+        (
             "create_pool_sol_5_boxes",
             &create_pool_sol_5,
             &create_sol_accounts,
-        ))
-        .bench(("create_pool_spl", &create_pool_spl, &create_spl_accounts))
-        .bench((
+        ),
+        ("create_pool_spl", &create_pool_spl, &create_spl_accounts),
+        (
             "create_pool_sol_integrator",
             &create_pool_sol_integrator,
             &create_sol_accounts,
-        ))
-        .bench(("buy_1", &buy_1, &open_accounts))
-        .bench(("buy_3", &buy_3, &open_accounts))
-        .bench(("buy_25th_locks", &buy_25th, &almost_accounts))
-        .bench(("buy_spl_1", &buy_spl_1, &ore_accounts))
-        .bench(("sponsor_new", &sponsor_new, &open_accounts))
-        .bench(("sponsor_box_new", &sponsor_box_new, &open_accounts))
-        .bench(("sponsor_top_up", &sponsor_top_up, &top_up_accounts))
-        .bench(("rotate_gate_key", &rotate, &link_accounts))
-        .bench(("buy_link_sol", &buy_link, &buy_link_accounts))
-        .bench(("buy_allowlist_sol_depth_1", &buy_allow_1, &allow_1_accounts))
-        .bench((
+        ),
+        ("buy_1", &buy_1, &open_accounts),
+        ("buy_3", &buy_3, &open_accounts),
+        ("buy_25th_locks", &buy_25th, &almost_accounts),
+        ("buy_spl_1", &buy_spl_1, &ore_accounts),
+        ("sponsor_new", &sponsor_new, &open_accounts),
+        ("sponsor_box_new", &sponsor_box_new, &open_accounts),
+        ("sponsor_top_up", &sponsor_top_up, &top_up_accounts),
+        ("rotate_gate_key", &rotate, &link_accounts),
+        ("buy_link_sol", &buy_link, &buy_link_accounts),
+        ("buy_allowlist_sol_depth_1", &buy_allow_1, &allow_1_accounts),
+        (
             "buy_allowlist_sol_depth_10",
             &buy_allow_10,
             &allow_10_accounts,
-        ))
-        .bench((
+        ),
+        (
             "buy_allowlist_sol_depth_32",
             &buy_allow_32,
             &allow_32_accounts,
-        ))
-        .bench(("close_counter", &close_counter, &close_counter_accounts))
-        .bench(("set_var", &set_var, &set_var_accounts))
-        .bench(("sample_var", &sample_var, &sample_var_accounts))
-        .bench((
+        ),
+        ("close_counter", &close_counter, &close_counter_accounts),
+        ("set_var", &set_var, &set_var_accounts),
+        ("sample_var", &sample_var, &sample_var_accounts),
+        (
             "sample_var_already_sampled",
             &sample_var,
             &already_sampled_accounts,
-        ))
-        .bench(("draw", &draw, &draw_accounts_))
-        .bench(("replace_var", &replace_var, &replace_var_accounts))
-        .bench(("settle_q1_sol", &settle_q1, &settle_q1_accounts))
-        .bench(("settle_q2_sol", &settle_q2, &settle_q2_accounts))
-        .bench(("settle_q4_sol", &settle_q4, &settle_q4_accounts))
-        .bench((
+        ),
+        ("draw", &draw, &draw_accounts_),
+        ("replace_var", &replace_var, &replace_var_accounts),
+        ("settle_q1_sol", &settle_q1, &settle_q1_accounts),
+        ("settle_q2_sol", &settle_q2, &settle_q2_accounts),
+        ("settle_q4_sol", &settle_q4, &settle_q4_accounts),
+        (
             "settle_q1_final_only",
             &settle_final_only,
             &settle_final_only_accounts,
-        ))
-        .bench((
+        ),
+        (
             "settle_q1_sol_integrator",
             &settle_integrator,
             &settle_integrator_accounts,
-        ))
-        .bench((
+        ),
+        (
             "settle_q1_sol_integrator_redirected",
             &settle_redirected,
             &settle_redirected_accounts,
-        ))
-        .bench(("settle_q1_ore", &settle_ore, &settle_ore_accounts))
-        .bench((
+        ),
+        ("settle_q1_ore", &settle_ore, &settle_ore_accounts),
+        (
             "settle_q1_ore_atas_exist",
             &settle_ore,
             &settle_ore_atas_exist_accounts,
-        ))
-        .bench(("close_pool_sol", &close_sol, &close_sol_accounts))
-        .bench(("close_pool_ore", &close_ore, &close_ore_accounts))
-        .bench((
+        ),
+        ("close_pool_sol", &close_sol, &close_sol_accounts),
+        ("close_pool_ore", &close_ore, &close_ore_accounts),
+        (
             "return_boxes_first_sol_2_owners",
             &return_first,
             &return_first_accounts,
-        ))
-        .bench((
+        ),
+        (
             "return_boxes_25_owners_sol",
             &return_25,
             &return_25_accounts,
-        ))
-        .bench((
+        ),
+        (
             "return_boxes_ore_3_owners_atas_missing",
             &return_ore_3,
             &return_ore_3_accounts,
-        ))
-        .bench((
+        ),
+        (
             "return_boxes_ore_9_owners_atas_missing",
             &return_ore_9,
             &return_ore_9_accounts,
-        ))
-        .bench((
+        ),
+        (
             "return_boxes_ore_11_owners_atas_exist",
             &return_ore_11,
             &return_ore_11_accounts,
-        ))
-        .bench((
+        ),
+        (
             "return_sponsorship_sol",
             &return_sponsorship_sol,
             &return_sponsorship_sol_accounts,
-        ))
-        .bench((
+        ),
+        (
             "return_sponsorship_ore_ata_missing",
             &return_sponsorship_ore,
             &return_sponsorship_ore_accounts,
-        ))
-        .bench(("cancel_pool_open", &cancel_open, &cancel_open_accounts))
-        .bench((
+        ),
+        ("cancel_pool_open", &cancel_open, &cancel_open_accounts),
+        (
             "split_first_sol_3_owners",
             &split_first,
             &split_first_accounts,
-        ))
-        .bench((
+        ),
+        (
             "split_ore_3_owners_atas_missing",
             &split_ore,
             &split_ore_accounts,
-        ))
-        .bench(("reclaim_sol_open", &reclaim_sol, &reclaim_sol_accounts))
-        .bench((
+        ),
+        ("reclaim_sol_open", &reclaim_sol, &reclaim_sol_accounts),
+        (
             "reclaim_ore_locked_ata_missing",
             &reclaim_ore,
             &reclaim_ore_accounts,
-        ))
-        .bench((
+        ),
+        (
             "reclaim_sponsorship_sol",
             &reclaim_sponsorship_sol,
             &reclaim_sponsorship_sol_accounts,
-        ))
-        .bench((
+        ),
+        (
             "close_sponsorship",
             &close_sponsorship,
             &close_sponsorship_accounts,
-        ))
-        .must_pass(true)
-        .out_dir(env!("CARGO_MANIFEST_DIR"))
-        .execute();
+        ),
+    ]
+    .map(|(name, instruction, accounts)| {
+        let result = m.process_instruction(instruction, accounts);
+        assert!(
+            result.program_result.is_ok(),
+            "{name} failed: {:?}",
+            result.program_result
+        );
+        (name, result.compute_units_consumed)
+    });
+
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/compute_units.md");
+    let history = match fs::read_to_string(path) {
+        Ok(history) => history,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let version = match Command::new("solana").arg("--version").output() {
+        Ok(output) if output.status.success() => {
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        }
+        _ => "Unknown".to_owned(),
+    };
+    if let Some(updated) = report::update(&history, &rows, SystemTime::now(), &version) {
+        fs::write(path, updated)?;
+    }
+    Ok(())
 }

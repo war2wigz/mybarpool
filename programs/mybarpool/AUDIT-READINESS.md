@@ -32,7 +32,7 @@ Solana Foundation's image pinned by digest and compares the hash with the plain 
 | Suite | Command | What it covers |
 |---|---|---|
 | Mollusk unit tests | `cargo test -p mybarpool --locked` | 372 tests over every instruction in isolation and in chains, with the `Clock` and `SlotHashes` sysvars set directly; the Entropy fork's verified bytecode loaded as a second program; the shared vector files cross-checked against the SDK |
-| Compute-unit table | `cargo bench -p mybarpool --locked` | Rewrites `compute_units.md` (54 rows); a changed row is a review item, not a failure |
+| Compute-unit table | `cargo bench -p mybarpool --locked` | Measures 56 rows directly with Mollusk. A failed instruction stops the run; new or changed measurements prepend a table to `compute_units.md` for review. |
 | Localnet | `anchor test` (Surfpool 1.7.0 forking mainnet) | 17 files, 130 tests: the per-step suites and eight lifecycle scripts under `tests/lifecycle/`, one per path from creation to `close_pool`, against the real SKR and ORE mints |
 | Fuzzer | `fuzz/` — see its [README](../../fuzz/README.md) | Mollusk fixtures ejected from every unit-test instruction (904), replayed and mutated under proptest for a fixed budget, checked against the §10 Money oracle; CI runs the harness's own tests, then 600 s. At this commit: 2,954,050 cases in 600 s (seed 10672233035546288790), clean. On the 2026-10-23 bytecode: 2,820,630 in 600 s (seed 2114127522115581660) and 4,271,419 in 900 s (seed 9023521409103873441), both clean |
 | Schema snapshot | `cargo test -p mybarpool --test schema` | `tests/fixtures/schema-snapshot.json` against the committed IDL: additive changes only (§10 Layout) |

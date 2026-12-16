@@ -210,7 +210,7 @@ To build and test locally with the pins: install Rust (`rust-toolchain.toml` pic
 ```bash
 anchor build --arch v3        # program + IDL; readelf -h target/deploy/mybarpool.so shows Flags: 0x3
 cargo test -p mybarpool       # Mollusk unit tests
-cargo bench -p mybarpool      # rewrites programs/mybarpool/compute_units.md
+cargo bench -p mybarpool      # updates programs/mybarpool/compute_units.md only if measurements change
 npm ci && npm test            # packages/shared
 anchor test --skip-build      # Surfpool localnet suite, forking mainnet
 ```
