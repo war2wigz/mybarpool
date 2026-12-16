@@ -19,7 +19,6 @@ updates:
       - dependency-name: anchor-lang
       - dependency-name: anchor-spl
       - dependency-name: mollusk-svm
-      - dependency-name: mollusk-svm-bencher
       - dependency-name: solana-program-runtime
       - dependency-name: solana-security-txt
 
