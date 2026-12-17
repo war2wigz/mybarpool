@@ -751,6 +751,30 @@ describe("closePoolInstruction and closeCounterInstruction (PROGRAM §4.7)", () 
     expect(isSdkError(noConfig, "NotFound")).toBe(true);
   });
 
+  it("closePool on abandoned ORE: use the creator's ATA while retaining the configured fee wallet", async () => {
+    const ata = await associatedTokenAddress(CREATOR, ORE_MINT, TOKEN_PROGRAM);
+    const feeAta = await associatedTokenAddress(FEE_WALLET, ORE_MINT, TOKEN_PROGRAM);
+    const ore = encodePool({
+      token: 2,
+      mint: ORE_MINT,
+      tokenProgram: TOKEN_PROGRAM,
+      status: PoolStatus.Returned,
+      abandoned: true,
+    });
+    for (const exists of [true, false]) {
+      const { client } = chain({
+        [POOL]: ore,
+        [configAddress]: encodeConfig(),
+        [exists ? ata : feeAta]: new Uint8Array(165),
+      });
+      const r = await closePoolInstruction(client, { payer: buyer, pool: POOL });
+      expect(r.feeWallet).toBe(FEE_WALLET);
+      expect(r.destinationTokenAccount).toBe(ata);
+      expect(r.instruction.accounts![7]).toMatchObject({ address: ata, role: AccountRole.WRITABLE });
+      expect(r.createdAccountBytes).toBe(exists ? 0 : TOKEN_ACCOUNT_BYTES);
+    }
+  });
+
   it("closeCounter: counter derived, fee wallet from config, no signer", async () => {
     const { client } = chain({ [configAddress]: encodeConfig() });
     const r = await closeCounterInstruction(client, { creator: CREATOR, game: GAME });

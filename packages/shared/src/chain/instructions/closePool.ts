@@ -10,7 +10,7 @@ import { requirePool, splOf, tokenAccountToCredit } from "./common.js";
 
 /** Input to {@link closePoolInstruction}. */
 export interface ClosePoolInput {
-  /** Whoever pays the fee; the rent goes to the creator and the dust to the fee wallet. */
+  /** Pays the transaction fee and any missing destination account's rent. */
   payer: TransactionSigner;
   pool: Address;
 }
@@ -21,7 +21,7 @@ export interface ClosePoolResult {
   vault: Address;
   creator: Address;
   feeWallet: Address;
-  /** The fee wallet's ATA on an SPL pool, created by the program when missing. */
+  /** The destination's ATA on an SPL pool. Only positive dust can require creation. */
   destinationTokenAccount: Address | undefined;
   createdAccountBytes: number;
 }
@@ -41,7 +41,9 @@ export async function closePoolInstruction(
   const feeWallet = config.data.feeWallet;
   const vault = await vaultPda(client, pool.address);
   const spl = splOf(pool.data);
-  const ata = await tokenAccountToCredit(client, feeWallet, spl);
+  // The program validates this address even when the vault has no dust.
+  const destination = pool.data.abandoned ? pool.data.creator : feeWallet;
+  const ata = await tokenAccountToCredit(client, destination, spl);
   const instruction = await getClosePoolInstructionAsync(
     {
       payer: input.payer,
