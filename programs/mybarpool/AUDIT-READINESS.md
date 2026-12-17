@@ -998,8 +998,16 @@ warnings, every one transitive and the upstream owner's to replace, ignored in
 (RUSTSEC-2026-0387, a timing-variability vulnerability patched only in the 0.7 line), reached
 through `solana-syscalls` → `solana-secp256k1-recover` → `k256` 0.13, dev-side only — it is
 in no built program's tree — with no patched version on that path until Agave moves to `k256`
-0.14; ignored with the path recorded. A sixth warning, or a vulnerability on a path that
-reaches the compiled program, fails the Lints workflow. **`npm audit`**: 0 vulnerabilities
+0.14; ignored with the path recorded. Added 2026-12-16: `curve25519-dalek` 4.1.3
+(RUSTSEC-2026-0620, wrong scalar multiplication in the AVX-512 backend on x86_64, patched in
+5.1.0), reached host-side through `solana-address`, `solana-curve25519`, `solana-zk-sdk` and
+`spl-token-confidential-transfer-proof-generation` — it is absent from the program's SBPF v3
+dependency tree, where the same operations are syscalls — with no patched version those
+paths can take. In the 4.x line a nightly compiler is what selects that backend, and every
+host build and test here uses the stable toolchain `rust-toolchain.toml` pins, which is the
+advisory's workaround; ignored with the path recorded. A seventh warning, or a vulnerability
+on a path that reaches the compiled program, fails the Lints workflow. **`npm audit`**:
+0 vulnerabilities
 with and without dev dependencies; no ignores.
 
 Dependabot opens version PRs on both the program and the SDK; a person reads every one (the
