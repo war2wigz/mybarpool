@@ -770,7 +770,10 @@ describe("closePoolInstruction and closeCounterInstruction (PROGRAM §4.7)", () 
       const r = await closePoolInstruction(client, { payer: buyer, pool: POOL });
       expect(r.feeWallet).toBe(FEE_WALLET);
       expect(r.destinationTokenAccount).toBe(ata);
-      expect(r.instruction.accounts![7]).toMatchObject({ address: ata, role: AccountRole.WRITABLE });
+      expect(r.instruction.accounts![7]).toMatchObject({
+        address: ata,
+        role: AccountRole.WRITABLE,
+      });
       expect(r.createdAccountBytes).toBe(exists ? 0 : TOKEN_ACCOUNT_BYTES);
     }
   });
