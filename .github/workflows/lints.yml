@@ -54,6 +54,9 @@ jobs:
         run: cargo dylint --all --workspace -- --lib
         env:
           DYLINT_RUSTFLAGS: -D warnings
+          # dylint builds its driver without a lockfile on the pinned nightly. Resolve to versions
+          # that nightly supports (cargo-platform 0.3.5 needs Rust 1.97 and broke the build).
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
 
   cargo-audit:
     name: cargo audit --deny warnings
