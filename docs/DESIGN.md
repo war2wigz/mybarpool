@@ -383,7 +383,7 @@ Step 1 · Game                Step 2 · Setup                Step 3 · Review
 
 ### 4.8 Sharing
 
-A creator has to sell 24 more boxes after buying their own, and most of that happens by dropping a link in the bar's group chat. Sharing is therefore a first-class flow, not a button. Every part below is designed so that the person receiving the link sees the actual grid before they've installed anything or connected anything.
+A creator has to sell 24 more boxes after buying their own, and most of that happens by posting a link in a group chat or on X. Sharing is therefore a first-class flow, not a button. Every part below is designed so that the person receiving the link sees the actual grid before they've installed anything or connected anything.
 
 **The link**
 - One canonical URL per pool: `https://mybarpool.com/pools/{poolAddress}`. It is the same on web and in the app, it is what the SDK and third-party clients link to, and it works with nothing but an RPC: the page reads the pool straight from the chain.
@@ -393,20 +393,21 @@ A creator has to sell 24 more boxes after buying their own, and most of that hap
 - The web pool page works fully without a wallet: grid, names, price, fee, split, kickoff, activity. Connect is only prompted on Buy (section 2, principle 6).
 
 **The preview**
-- Every pool page is server-rendered with Open Graph and Twitter card tags so iMessage, WhatsApp, X, Discord and Telegram show a real preview: title "Eagles vs Cowboys · 0.05 SOL a box · 19/25 sold", description with kickoff, split and total fee (and "Sponsored by 7kq2…9a3f · +1 SOL" when a pool is sponsored), and an image of the actual grid with names filled in. The image is the pitch.
+- Every pool page is server-rendered with Open Graph and Twitter card tags so iMessage, WhatsApp, X, Discord and Telegram show a real preview: title "Eagles vs Cowboys football pool · 6 boxes left", description with price, kickoff, split and total fee (and "Sponsored by 7kq2…9a3f · +1 SOL" when a pool is sponsored), and a 1200×630 card (`LinkCard`): the teams, what is left, the price and kickoff beside a small numbered 5×5 board. X, iMessage and the rest show it whole; the square image they cropped is for saving. It carries no names or wallet addresses, and a private pool's card has no board.
 - The preview image is rendered server-side per pool, cached, and invalidated on every buy, lock, draw and settlement, so a link tapped an hour later shows the current board. Before the draw the axes show `?`; after it they show digits; live it shows the leading box; settled it shows the winners.
-- The same renderer produces the image the share sheet attaches and the printable board, so the preview, the shared image and the sheet on the wall are always the same picture.
+- The same renderer produces the saved image and the printable board. The share sheet shows the same `LinkCard` live, so the sharer sees what the link will look like.
 
 **The share sheet**
 - Opens from ⇪ on the pool page, from the post-buy result, from the post-create landing (pre-opened, section 4.5), and from the "Pool locked, numbers drawn" notification.
 - Pre-filled text, live at share time, not just a URL:
-  - Creator: "Grab a box on my Eagles–Cowboys pool · 0.05 SOL a box · 6 left · mybarpool.com/p/7kq2Xf9a"
-  - Buyer, after buying: "I've got boxes 2, 12 and 17 on the Eagles–Cowboys pool · 3 left · mybarpool.com/p/7kq2Xf9a"
-  - Full or live pool: "Eagles–Cowboys boxes · numbers are drawn · mybarpool.com/p/7kq2Xf9a" (nothing to sell, but people screenshot the board).
-- Actions, in this order: **Share** (native sheet on Seeker with the grid image attached; Web Share API in the browser where available, else copy), **Copy link**, **Show QR**, **Save image**, **Print board**.
+  - Creator: "Join my Cowboys vs Chiefs football pool. 6 boxes left at 0.05 SOL each."
+  - Buyer, after buying: "I've got boxes 2, 12 and 17 in the Cowboys vs Chiefs football pool. 6 left at 0.05 SOL each."
+  - Full or live pool: "Cowboys vs Chiefs football pool. All 25 boxes are taken."
+  - The link follows once, on its own line, or in X's own link field.
+- The card, then the actions in this order: **Post on X** (X's composer with the text and link filled in), **More ways to share** (the native sheet, or the Web Share API where available, else copy), **Copy link**, **Show QR**, **Save image**, **Print board**.
 - Show QR: full screen, high contrast on white, pool URL printed under it in the display face, big enough to scan from across a table. For holding the phone up or pointing a webcam at.
 - Save image: the grid graphic at 1080×1080 and 1080×1920 (feed and story), with the helmet mark small in a corner and the short URL along the bottom. No prices in the image beyond what's on the grid header; the image should still make sense a week later.
-- Print board: one-tap PDF at US Letter and A4 of the grid with names, the QR in a corner and the URL under it, for bars that still tape a sheet to the wall. Before the draw the axes read "Numbers drawn when the grid sells out"; after it, the digits. Re-print after the draw is the expected pattern.
+- Print board: one-tap PDF at US Letter and A4 of the grid with names, the QR in a corner and the URL under it, for anyone who tapes a sheet to the wall. Before the draw the axes read "Numbers drawn when the grid sells out"; after it, the digits. Re-print after the draw is the expected pattern.
 - Sponsored pools: the saved image, the story image, the printed board and the link preview all carry the sponsor line ("Sponsored by 7kq2…9a3f", with the logo for a directory sponsor), in the same small type as the URL, under the grid header. That is the sponsor's visibility: on the sheet taped to the wall and in the group chat, not a banner in the app. Never the amount in the image, for the same reason there are no prices in it.
 
 **Private pools** (program supports them from v1; app exposes them later, section 4.5)
@@ -607,7 +608,7 @@ The program has gated pools from v1 (ARCHITECTURE › Private pools); the app sh
 | `PayoutTable` | Quarter, amount, winner, tx; `paying` for a settlement not yet finalized. |
 | `ActivityList` | Rows with tx links. |
 | `WalletChip` | Connect / connected with .skr; menu: copy address, disconnect. |
-| `ShareSheet` | Pre-filled text, Share / Copy link / Show QR / Save image / Print board; knows whether the caller is the creator, a buyer or a viewer (section 4.8). |
+| `ShareSheet` | The link's card, pre-filled text, Post on X / More ways to share / Copy link / Show QR / Save image / Print board; knows whether the caller is the creator, a buyer or a viewer (section 4.8). |
 | `GridImage` | The grid rendered as an image (preview, share, story, print). One renderer, run server-side for previews and on-device for the share sheet, from the same component. |
 | `SponsorLine` | "Sponsored by …" with logo from the sponsor directory or a shortened address; single or "and N others"; tap opens the sponsor sheet (name, amount, tx, "Visit …" and "Get … on the dApp Store" from the directory; links open outside the app). Used on pool cards, the pool header, the link preview, the saved image and the printed board. |
 | `SponsorSheet` | Amount in the pool's token, the three fixed lines about fee, return and commitment, confirm, result (section 4.3). |
